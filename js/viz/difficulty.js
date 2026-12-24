@@ -127,7 +127,11 @@ export class DifficultyManager {
 
             node.group.visible = nodeVisible;
             node.sphere.material.opacity = nodeOpacity;
-            node.sphere.material.transparent = nodeOpacity < 1.0;
+            const sphereTransparent = nodeOpacity < 1.0;
+            if (node.sphere.material.transparent !== sphereTransparent) {
+                node.sphere.material.transparent = sphereTransparent;
+                node.sphere.material.needsUpdate = true;
+            }
             node.sprite.material.opacity = nodeOpacity;
 
             // Update badge content
@@ -157,27 +161,31 @@ export class DifficultyManager {
             const { u, v } = tunnel.userData;
             const isConnectedToHunter = (u === hunter && exitSet.has(v)) || (v === hunter && exitSet.has(u));
 
+            const setTunnelAlpha = (opacity, transparent) => {
+                tunnel.material.opacity = opacity;
+                if (tunnel.material.transparent !== transparent) {
+                    tunnel.material.transparent = transparent;
+                    tunnel.material.needsUpdate = true;
+                }
+            };
+
             if (isConnectedToHunter) {
                 tunnel.material.color.setHex(activeColor);
                 tunnel.material.emissive.setHex(activeEmissive);
-                tunnel.material.opacity = 1.0;
-                tunnel.material.transparent = false;
+                setTunnelAlpha(1.0, false);
             } else if (this.mode === 'hardest' && !isGameOver) {
                 tunnel.material.color.setHex(baseColor);
                 tunnel.material.emissive.setHex(0x000000);
-                tunnel.material.opacity = 0.15;
-                tunnel.material.transparent = true;
+                setTunnelAlpha(0.15, true);
             } else if (this.mode === 'normal' && !isGameOver) {
                 const isBothExplored = visitedSet.has(u) && visitedSet.has(v);
                 tunnel.material.color.setHex(baseColor);
                 tunnel.material.emissive.setHex(isBothExplored ? baseEmissive : 0x000000);
-                tunnel.material.opacity = isBothExplored ? 0.92 : 0.3;
-                tunnel.material.transparent = !isBothExplored;
+                setTunnelAlpha(isBothExplored ? 0.92 : 0.3, !isBothExplored);
             } else { // tutorial or game over
                 tunnel.material.color.setHex(baseColor);
                 tunnel.material.emissive.setHex(baseEmissive);
-                tunnel.material.opacity = 0.85;
-                tunnel.material.transparent = false;
+                setTunnelAlpha(0.85, false);
             }
         }
     }
