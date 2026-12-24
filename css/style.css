@@ -358,6 +358,8 @@ canvas#c {
 .hud-end-banner.replay {
     background: rgba(12, 34, 58, 0.88);
     border: 2px solid #38bdf8;
+    margin-top: 8px;
+    margin-bottom: auto;
 }
 
 .end-banner-text {
