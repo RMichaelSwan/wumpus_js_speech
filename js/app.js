@@ -5,12 +5,14 @@ import { TerminalUI } from './ui/terminal.js';
 import { HUD } from './ui/hud.js';
 import { STTController } from './speech/stt_controller.js';
 import { CommandParser } from './speech/parser.js';
+import { SoundFX } from './audio/sfx.js';
 
 class App {
     constructor() {
         this.currentMapName = 'standard';
         this.game = new WumpusGame({ mapName: this.currentMapName });
         this.context = { waitingFor: 'action' }; // 'action', 'move_room', 'shoot_rooms'
+        this.sfx = new SoundFX();
 
         // UI Components
         this.terminal = new TerminalUI(
@@ -77,6 +79,9 @@ class App {
             },
             onToggleView: () => {
                 this.toggleMobileView();
+            },
+            onSoundToggle: (enabled) => {
+                this.sfx.setEnabled(enabled);
             }
         });
 
@@ -248,13 +253,18 @@ class App {
             this.viz.focusOnRoom(res.finalRoom, true);
         });
 
+        // Play 8-bit sound effects matching outcome
+        this.sfx.playMove();
         if (res.batsInvolved) {
+            setTimeout(() => this.sfx.playBats(), 180);
             this.terminal.print('ZAP -- Super Bat snatch! Elsewhereville for you!', 'warning-line');
         }
 
         if (res.result === ActionResult.MET_WUMPUS) {
+            setTimeout(() => this.sfx.playWumpusEat(), res.batsInvolved ? 520 : 180);
             this.terminal.printResult('TSK TSK TSK - Wumpus got you! HA HA HA - You lose!');
         } else if (res.result === ActionResult.FELL_IN_PIT) {
+            setTimeout(() => this.sfx.playPit(), res.batsInvolved ? 520 : 180);
             this.terminal.printResult('YYYIIIIEEEE . . . Fell in a pit. HA HA HA - You lose!');
         } else if (res.result === ActionResult.EXHAUSTED) {
             this.terminal.printResult('OOF! You collapse from exhaustion. HA HA HA - You lose!');
@@ -286,11 +296,16 @@ class App {
             });
         }
 
+        // Play arrow swish
+        this.sfx.playShoot();
+
         if (res.result === ActionResult.WUMPUS_KILLED) {
+            setTimeout(() => this.sfx.playWumpusKilled(), 320);
             this.terminal.printResult(`AHA! You got the wumpus!\nHEE HEE HEE - The wumpus'll getcha next time!!\nYou got a score of ${res.score}`, true);
         } else if (res.result === ActionResult.SHOT_SELF) {
             this.terminal.printResult('LOOK OUT! Thunk! You shot yourself! HA HA HA - You lose!');
         } else if (res.result === ActionResult.KILLED_BY_GROGGY_WUMPUS) {
+            setTimeout(() => this.sfx.playWumpusEat(), 320);
             this.terminal.printResult('CLANG! Missed and a groggy wumpus just ate you! HA HA HA - You lose!');
         } else if (res.result === ActionResult.OUT_OF_ARROWS) {
             this.terminal.printResult('WHIZZ! Oh no! Out of arrows. At night the ice weasels come for you... HA HA HA - You lose!');

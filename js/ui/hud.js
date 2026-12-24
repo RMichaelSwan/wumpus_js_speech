@@ -16,10 +16,12 @@ export class HUD {
         this.onMapChange = options.onMapChange || (() => {});
         this.onNewGame = options.onNewGame || (() => {});
         this.onToggleView = options.onToggleView || (() => {});
+        this.onSoundToggle = options.onSoundToggle || (() => {});
 
         this.currentMode = 'move'; // 'move' or 'shoot'
         this.autoZoom = true;
         this.autoListen = false;
+        this.soundEnabled = true;
         this.shootTargets = [];
 
         this._render();
@@ -97,6 +99,7 @@ export class HUD {
                 </div>
 
                 <div class="hud-system">
+                    <button class="btn btn-sound active" id="btn-sound" title="Toggle 8-bit sound effects">🔊 SFX</button>
                     <button class="btn btn-view-toggle" id="btn-view-toggle">Terminal ⌨️</button>
                     <button class="btn btn-restart" id="btn-restart" title="New Game">New Game</button>
                 </div>
@@ -199,6 +202,16 @@ export class HUD {
         btnToggleView.addEventListener('click', () => {
             this.onToggleView();
         });
+
+        const btnSound = this.container.querySelector('#btn-sound');
+        if (btnSound) {
+            btnSound.addEventListener('click', () => {
+                this.soundEnabled = !this.soundEnabled;
+                btnSound.classList.toggle('active', this.soundEnabled);
+                btnSound.textContent = this.soundEnabled ? '🔊 SFX' : '🔇 SFX';
+                this.onSoundToggle(this.soundEnabled);
+            });
+        }
     }
 
     setMode(mode) {
