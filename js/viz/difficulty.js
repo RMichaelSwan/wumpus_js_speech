@@ -158,7 +158,7 @@ export class DifficultyManager {
         const baseEmissive = theme.tunnelEmissive;
 
         for (const tunnel of caveGraph.tunnelMeshes) {
-            const { u, v, oneWay, arrowMesh } = tunnel.userData;
+            const { u, v, oneWay } = tunnel.userData;
             // Can travel out from hunter along u -> v (or v -> u if two-way)
             const isActiveExit = (u === hunter && exitSet.has(v)) || (!oneWay && v === hunter && exitSet.has(u));
             // One-way "window": can see/smell/shoot into u, but CANNOT move from hunter to u
@@ -170,38 +170,29 @@ export class DifficultyManager {
                     tunnel.material.transparent = transparent;
                     tunnel.material.needsUpdate = true;
                 }
-                if (arrowMesh) {
-                    arrowMesh.material.opacity = Math.min(1, opacity + 0.15);
-                    arrowMesh.visible = opacity > 0.12;
-                }
             };
 
             if (isActiveExit) {
                 tunnel.material.color.setHex(activeColor);
                 tunnel.material.emissive.setHex(activeEmissive);
-                if (arrowMesh) arrowMesh.material.color.setHex(0xffffff); // high contrast tip on active road
                 setTunnelAlpha(1.0, false);
             } else if (isViewOnlyWindow) {
                 // Distinct cool translucent "window" tint showing view-only (no travel)
                 tunnel.material.color.setHex(0x7dd3fc);
                 tunnel.material.emissive.setHex(0x0c4a6e);
-                if (arrowMesh) arrowMesh.material.color.setHex(0x38bdf8); // vivid cyan tip
-                setTunnelAlpha(0.45, true);
+                setTunnelAlpha(0.55, true);
             } else if (this.mode === 'hardest' && !isGameOver) {
                 tunnel.material.color.setHex(baseColor);
                 tunnel.material.emissive.setHex(0x000000);
-                if (arrowMesh) arrowMesh.material.color.setHex(baseColor);
                 setTunnelAlpha(0.15, true);
             } else if (this.mode === 'normal' && !isGameOver) {
                 const isBothExplored = visitedSet.has(u) && visitedSet.has(v);
                 tunnel.material.color.setHex(baseColor);
                 tunnel.material.emissive.setHex(isBothExplored ? baseEmissive : 0x000000);
-                if (arrowMesh) arrowMesh.material.color.setHex(isBothExplored ? 0xbae6fd : baseColor);
                 setTunnelAlpha(isBothExplored ? 0.92 : 0.3, !isBothExplored);
             } else { // tutorial or game over
                 tunnel.material.color.setHex(baseColor);
                 tunnel.material.emissive.setHex(baseEmissive);
-                if (arrowMesh) arrowMesh.material.color.setHex(0xbae6fd);
                 setTunnelAlpha(0.85, false);
             }
         }

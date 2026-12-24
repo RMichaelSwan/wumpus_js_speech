@@ -135,8 +135,44 @@ export class CaveGraph {
         this.tunnelMap = new Map();  // 'min-max' -> cylinder mesh
         this.bodyMesh = null;
         this.edgeLines = null;
+        this._arrowTexture = null;
 
         this._buildGraph();
+    }
+
+    _getArrowDecalTexture() {
+        if (this._arrowTexture) return this._arrowTexture;
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+
+        // White base so material color tints the tube seamlessly
+        ctx.fillStyle = '#cfcfcf';
+        ctx.fillRect(0, 0, 64, 64);
+
+        // Bold crisp bright chevron pointing +Y (from u -> v along CylinderGeometry UV)
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(32, 6);
+        ctx.lineTo(58, 42);
+        ctx.lineTo(44, 42);
+        ctx.lineTo(32, 26);
+        ctx.lineTo(20, 42);
+        ctx.lineTo(6, 42);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fill();
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(2, 3);
+        tex.minFilter = THREE.LinearFilter;
+        this._arrowTexture = tex;
+        return tex;
     }
 
     _createMobiusGeometry(R = 130, halfWidth = 38, uSegments = 80, vSegments = 8) {
@@ -318,18 +354,21 @@ export class CaveGraph {
             this.edgeLines.renderOrder = 1;
             this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'risk') {
-            const bodyGeom = this._createConvexHullGeometry(rooms, 0.98);
+            // 3D tabletop board slab beneath the Risk relief layout so every path is clearly visible
+            const bodyGeom = new THREE.BoxGeometry(365, 14, 290);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
+            this.bodyMesh.position.set(0, -10, 0);
             this.bodyMesh.name = 'risk_body';
             this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
 
-            const edgesGeom = new THREE.EdgesGeometry(bodyGeom, 8);
+            const edgesGeom = new THREE.EdgesGeometry(bodyGeom);
             this.edgeLines = new THREE.LineSegments(edgesGeom, new THREE.LineBasicMaterial({
                 color: 0xd4af37,
                 transparent: true,
-                opacity: 0.45
+                opacity: 0.5
             }));
+            this.edgeLines.position.set(0, -10, 0);
             this.edgeLines.renderOrder = 1;
             this.graphGroup.add(this.edgeLines);
         }
@@ -343,8 +382,8 @@ export class CaveGraph {
             nodeGroup.position.copy(pos);
             nodeGroup.name = `node_${id}`;
 
-            // Sphere base
-            const sphereGeom = new THREE.SphereGeometry(14, 20, 20);
+            // Sphere base (compact size so nodes sit cleanly on the shape)
+            const sphereGeom = new THREE.SphereGeometry(9.5, 20, 20);
             const sphereMat = new THREE.MeshStandardMaterial({
                 color: 0x223344,
                 roughness: 0.3,
@@ -357,7 +396,7 @@ export class CaveGraph {
             nodeGroup.add(sphere);
 
             // Glowing selection/accent ring (hidden & no depthWrite until hovered)
-            const ringGeom = new THREE.TorusGeometry(16, 1.2, 8, 24);
+            const ringGeom = new THREE.TorusGeometry(11.5, 1.1, 8, 24);
             const ringMat = new THREE.MeshBasicMaterial({
                 color: 0x44aaff,
                 transparent: true,
@@ -372,10 +411,12 @@ export class CaveGraph {
 
             // Billboard sprite for room number & clues
             const sprite = this._createRoomSprite(id);
-            // Push sprite slightly outwards along normal
-            const normal = pos.clone().normalize();
-            sprite.position.copy(normal.clone().multiplyScalar(18));
-            sprite.scale.set(32, 32, 1);
+            // Push sprite slightly outwards along normal (or straight up on tabletop Risk board)
+            const normal = this.mapData.name === 'risk'
+                ? new THREE.Vector3(0, 1, 0)
+                : pos.clone().normalize();
+            sprite.position.copy(normal.clone().multiplyScalar(15));
+            sprite.scale.set(26, 26, 1);
             sprite.renderOrder = 3;
             nodeGroup.add(sprite);
 
@@ -405,10 +446,9 @@ export class CaveGraph {
                     const vPos = this.nodeMeshes.get(v).position;
                     const reverseExists = Boolean(rooms[v] && rooms[v].outs.includes(u));
                     const oneWay = !reverseExists;
-                    const { mesh: tunnel, arrowMesh } = this._createTunnel(uPos, vPos, oneWay, u, v);
-                    tunnel.userData = { u, v, key: edgeKey, oneWay, arrowMesh };
+                    const tunnel = this._createTunnel(uPos, vPos, oneWay, u, v);
+                    tunnel.userData = { u, v, key: edgeKey, oneWay };
                     this.graphGroup.add(tunnel);
-                    if (arrowMesh) this.graphGroup.add(arrowMesh);
                     this.tunnelMeshes.push(tunnel);
                     this.tunnelMap.set(edgeKey, tunnel);
                 }
@@ -416,41 +456,70 @@ export class CaveGraph {
         }
     }
 
-    _createTunnel(p1, p2, oneWay = false) {
+    _createTunnel(p1, p2, oneWay = false, u = 0, v = 0) {
         const distance = p1.distanceTo(p2);
         const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
         const direction = new THREE.Vector3().subVectors(p2, p1).normalize();
 
-        // Crisp straight tunnel matching shape vertices directly
-        const geom = new THREE.CylinderGeometry(3.2, 3.2, distance, 10);
+        let geom;
+        let isCurved = false;
+
+        // Mobius strip has no straight lines: curve tunnels smoothly along the Mobius surface
+        if (this.mapData.name === 'mobius') {
+            const R_mob = 130;
+            const W_mob = 42;
+            const uIdx = (u - 1) % 10;
+            const vIdx = (v - 1) % 10;
+            const uA = (2 * Math.PI * uIdx) / 10;
+            const uB = (2 * Math.PI * vIdx) / 10;
+            const isRail = Math.abs(uIdx - vIdx) === 1 || Math.abs(uIdx - vIdx) === 9;
+
+            if (isRail) {
+                let dU = uB - uA;
+                if (dU > Math.PI) dU -= 2 * Math.PI;
+                if (dU < -Math.PI) dU += 2 * Math.PI;
+                const vRail = u <= 10 ? -W_mob : W_mob;
+                const pts = [];
+                const steps = 10;
+                for (let i = 0; i <= steps; i++) {
+                    const ang = uA + dU * (i / steps);
+                    // Handle seam flip cleanly when crossing 2*PI (rooms 10-11, 1-20)
+                    const vInterp = (i === steps && (u <= 10) !== (v <= 10)) ? -vRail : vRail;
+                    const x = (R_mob + vInterp * Math.cos(ang / 2)) * Math.cos(ang);
+                    const y = vInterp * Math.sin(ang / 2);
+                    const z = (R_mob + vInterp * Math.cos(ang / 2)) * Math.sin(ang);
+                    pts.push(new THREE.Vector3(x, y, z));
+                }
+                // Force exact endpoints so tunnel attaches seamlessly to node centers
+                pts[0].copy(p1);
+                pts[pts.length - 1].copy(p2);
+                const curve = new THREE.CatmullRomCurve3(pts);
+                geom = new THREE.TubeGeometry(curve, 14, 3.0, 8, false);
+                isCurved = true;
+            }
+        }
+
+        if (!isCurved) {
+            geom = new THREE.CylinderGeometry(3.2, 3.2, distance, 10);
+        }
+
         const mat = new THREE.MeshStandardMaterial({
             color: 0x334455,
             roughness: 0.5,
             metalness: 0.6,
-            emissive: 0x0a1420
+            emissive: 0x0a1420,
+            // Paint crisp repeating chevron arrow decals directly onto one-way tunnel surfaces
+            map: oneWay ? this._getArrowDecalTexture() : null
         });
         const mesh = new THREE.Mesh(geom, mat);
-        mesh.position.copy(mid);
-        const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
-        mesh.setRotationFromQuaternion(quaternion);
+        if (!isCurved) {
+            mesh.position.copy(mid);
+            const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+            mesh.setRotationFromQuaternion(quaternion);
+        }
         mesh.renderOrder = 2;
 
-        // Bold high-contrast directional cone arrow for one-way tunnels / windows
-        let arrowMesh = null;
-        if (oneWay) {
-            const arrowGeom = new THREE.ConeGeometry(9.5, 16, 12);
-            const arrowMat = new THREE.MeshBasicMaterial({
-                color: 0xffffff,
-                transparent: true,
-                opacity: 0.95
-            });
-            arrowMesh = new THREE.Mesh(arrowGeom, arrowMat);
-            arrowMesh.position.copy(mid);
-            arrowMesh.setRotationFromQuaternion(quaternion);
-            arrowMesh.renderOrder = 4;
-        }
-
-        return { mesh, arrowMesh };
+        return mesh;
     }
 
     _createRoomSprite(roomId, clues = {}) {
