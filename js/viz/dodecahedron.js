@@ -138,15 +138,70 @@ export class CaveGraph {
         this._buildGraph();
     }
 
+    _createMobiusGeometry(R = 130, halfWidth = 38, uSegments = 80, vSegments = 8) {
+        const positions = [];
+        const indices = [];
+
+        for (let i = 0; i <= uSegments; i++) {
+            const u = (i / uSegments) * Math.PI * 2;
+            const cosU = Math.cos(u);
+            const sinU = Math.sin(u);
+            const cosHalfU = Math.cos(u / 2);
+            const sinHalfU = Math.sin(u / 2);
+
+            for (let j = 0; j <= vSegments; j++) {
+                const v = ((j / vSegments) * 2 - 1) * halfWidth;
+                const x = (R + v * cosHalfU) * cosU;
+                const y = v * sinHalfU;
+                const z = (R + v * cosHalfU) * sinU;
+                positions.push(x, y, z);
+            }
+        }
+
+        const stride = vSegments + 1;
+        for (let i = 0; i < uSegments; i++) {
+            for (let j = 0; j < vSegments; j++) {
+                const a = i * stride + j;
+                const b = (i + 1) * stride + j;
+                const c = (i + 1) * stride + (j + 1);
+                const d = i * stride + (j + 1);
+                indices.push(a, b, d);
+                indices.push(b, c, d);
+            }
+        }
+
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geom.setIndex(indices);
+        geom.computeVertexNormals();
+        return geom;
+    }
+
     _buildGraph() {
         const rooms = this.mapData.rooms;
 
-        // 0. Solid Dodecahedron Cave Body (if standard map)
+        // 0. Smooth/Solid 3D Cave Body matching each map topology
         if (this.mapData.name === 'standard') {
             const bodyGeom = new THREE.DodecahedronGeometry(146, 0);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.rotation.z = Math.PI / 2;
             this.bodyMesh.name = 'dodecahedron_body';
+            this.graphGroup.add(this.bodyMesh);
+        } else if (this.mapData.name === 'mobius') {
+            const bodyGeom = this._createMobiusGeometry(130, 38, 80, 8);
+            this.bodyMesh = new THREE.Mesh(bodyGeom);
+            this.bodyMesh.name = 'mobius_body';
+            this.graphGroup.add(this.bodyMesh);
+        } else if (this.mapData.name === 'waterslide') {
+            const bodyGeom = new THREE.TorusGeometry(122, 34, 24, 56);
+            this.bodyMesh = new THREE.Mesh(bodyGeom);
+            this.bodyMesh.rotation.x = Math.PI / 2;
+            this.bodyMesh.name = 'waterslide_body';
+            this.graphGroup.add(this.bodyMesh);
+        } else if (this.mapData.name === 'risk') {
+            const bodyGeom = new THREE.SphereGeometry(134, 32, 24);
+            this.bodyMesh = new THREE.Mesh(bodyGeom);
+            this.bodyMesh.name = 'risk_body';
             this.graphGroup.add(this.bodyMesh);
         }
 
@@ -362,10 +417,18 @@ export class CaveGraph {
         if (this.bodyMesh) {
             this.bodyMesh.visible = theme.bodyVisible;
             if (theme.bodyVisible && theme.bodyProps) {
+                const matProps = { ...theme.bodyProps };
+                if (this.mapData.name === 'mobius') {
+                    matProps.side = THREE.DoubleSide;
+                }
+                if (this.mapData.name !== 'standard') {
+                    // Use smooth shading for curved topologies (mobius, waterslide, risk)
+                    matProps.flatShading = false;
+                }
                 if (theme.bodyType === 'phong') {
-                    this.bodyMesh.material = new THREE.MeshPhongMaterial(theme.bodyProps);
+                    this.bodyMesh.material = new THREE.MeshPhongMaterial(matProps);
                 } else {
-                    this.bodyMesh.material = new THREE.MeshStandardMaterial(theme.bodyProps);
+                    this.bodyMesh.material = new THREE.MeshStandardMaterial(matProps);
                 }
             }
         }
