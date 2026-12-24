@@ -356,45 +356,71 @@ export class MarkerManager {
     _createPitMesh() {
         const group = new THREE.Group();
 
-        // 1. Pitch-black singularity core
-        const core = new THREE.Mesh(
-            new THREE.SphereGeometry(11.0, 24, 24),
-            new THREE.MeshBasicMaterial({ color: 0x000000 })
-        );
-        group.add(core);
+        // 1. Deep dark tapered vortex/twister funnel sucking downward into the node (-Z)
+        const funnelGeom = new THREE.CylinderGeometry(13.0, 1.6, 22, 20, 1, true);
+        const funnelMat = new THREE.MeshBasicMaterial({
+            color: 0x050200,
+            side: THREE.DoubleSide
+        });
+        const funnel = new THREE.Mesh(funnelGeom, funnelMat);
+        funnel.rotation.x = Math.PI / 2;
+        funnel.position.z = -9.0; // mouth at z=+2, tip plunges down to z=-20
+        group.add(funnel);
 
-        // 2. Tight bright glowing white-yellow-orange Event Horizon halo
+        // Inner dark bottom cap so you never see through the tip
+        const cap = new THREE.Mesh(
+            new THREE.CircleGeometry(2.2, 12),
+            new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide })
+        );
+        cap.position.z = -19.8;
+        group.add(cap);
+
+        // 2. Tight bright white-yellow-orange glowing Event Horizon vortex rings (mouth + deep swirl)
         const horizonRing = new THREE.Mesh(
-            new THREE.TorusGeometry(11.4, 1.0, 10, 32),
+            new THREE.TorusGeometry(13.0, 1.0, 10, 32),
             new THREE.MeshBasicMaterial({
                 color: 0xfff3c4,
                 transparent: true,
                 opacity: 0.96
             })
         );
+        horizonRing.position.z = 2.0;
         group.add(horizonRing);
 
+        const midSwirlRing = new THREE.Mesh(
+            new THREE.TorusGeometry(8.2, 0.7, 8, 24),
+            new THREE.MeshBasicMaterial({
+                color: 0xffa726,
+                transparent: true,
+                opacity: 0.75
+            })
+        );
+        midSwirlRing.position.z = -5.5;
+        group.add(midSwirlRing);
+
         const horizonGlow = new THREE.Mesh(
-            new THREE.SphereGeometry(13.6, 20, 20),
+            new THREE.RingGeometry(11.8, 17.5, 28),
             new THREE.MeshBasicMaterial({
                 color: 0xff8c1a,
                 transparent: true,
-                opacity: 0.34,
+                opacity: 0.36,
+                side: THREE.DoubleSide,
                 depthWrite: false
             })
         );
+        horizonGlow.position.z = 2.2;
         group.add(horizonGlow);
 
-        // 3. Infalling stars / dust particles spiraling all the way into the black hole
+        // 3. Infalling stars / dust particles spiraling downward into the twister funnel
         const particleCount = 52;
         const positions = new Float32Array(particleCount * 3);
         const particleMeta = [];
         for (let i = 0; i < particleCount; i++) {
             const angle = Math.random() * Math.PI * 2;
-            const radius = 5 + Math.random() * 17;
-            const z = (Math.random() - 0.5) * 10;
+            const radius = 3.5 + Math.random() * 17;
+            const z = (radius - 11) * 0.5 + (Math.random() - 0.5) * 4;
             const speed = 5.0 + Math.random() * 5.0;
-            const swirl = 2.4 + Math.random() * 2.5;
+            const swirl = 2.8 + Math.random() * 2.8;
             particleMeta.push({ angle, radius, z, speed, swirl });
             positions[i * 3] = Math.cos(angle) * radius;
             positions[i * 3 + 1] = Math.sin(angle) * radius;
@@ -412,7 +438,7 @@ export class MarkerManager {
         const particles = new THREE.Points(pGeom, pMat);
         group.add(particles);
 
-        group.userData = { horizonRing, horizonGlow, particles, particleMeta };
+        group.userData = { horizonRing, midSwirlRing, horizonGlow, particles, particleMeta };
         group.name = 'pit';
         return group;
     }
@@ -577,27 +603,31 @@ export class MarkerManager {
 
         this.pitMeshes.forEach((pit, idx) => {
             if (!pit.visible) return;
-            const { horizonRing, horizonGlow, particles, particleMeta } = pit.userData || {};
+            const { horizonRing, midSwirlRing, horizonGlow, particles, particleMeta } = pit.userData || {};
             if (horizonRing) {
                 const pScale = 1 + 0.05 * Math.sin(time * 4.5 + idx);
                 horizonRing.scale.set(pScale, pScale, 1);
             }
+            if (midSwirlRing) {
+                const mScale = 1 + 0.08 * Math.cos(time * 5.2 + idx);
+                midSwirlRing.scale.set(mScale, mScale, 1);
+            }
             if (horizonGlow) {
-                horizonGlow.material.opacity = 0.24 + 0.1 * Math.sin(time * 3.8 + idx);
+                horizonGlow.material.opacity = 0.28 + 0.1 * Math.sin(time * 3.8 + idx);
             }
             if (particles && particleMeta) {
                 const posAttr = particles.geometry.attributes.position;
                 for (let i = 0; i < particleMeta.length; i++) {
                     const p = particleMeta[i];
-                    // Spiral inward all the way into the singularity (faster as it gets closer)
-                    const pull = 1 + Math.max(0, 22 - p.radius) * 0.09;
+                    // Spiral inward AND downward into the twister funnel (-Z)
+                    const pull = 1 + Math.max(0, 20 - p.radius) * 0.1;
                     p.radius -= p.speed * pull * dt;
                     p.angle += p.swirl * pull * dt;
-                    p.z *= 0.91;
-                    if (p.radius <= 3.5) {
-                        p.radius = 16 + Math.random() * 6;
+                    p.z = (p.radius - 13) * 1.15;
+                    if (p.radius <= 1.8) {
+                        p.radius = 15 + Math.random() * 6;
                         p.angle = Math.random() * Math.PI * 2;
-                        p.z = (Math.random() - 0.5) * 10;
+                        p.z = (p.radius - 13) * 1.15;
                     }
                     posAttr.setXYZ(i, Math.cos(p.angle) * p.radius, Math.sin(p.angle) * p.radius, p.z);
                 }
