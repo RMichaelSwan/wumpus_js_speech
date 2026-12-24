@@ -446,23 +446,51 @@ export class MarkerManager {
     _createBatMesh() {
         const group = new THREE.Group();
 
-        // Central bat body
-        const bodyGeom = new THREE.SphereGeometry(7, 8, 8);
-        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x332211, roughness: 0.8 });
+        // Central purple bat body
+        const bodyGeom = new THREE.SphereGeometry(7, 10, 10);
+        const bodyMat = new THREE.MeshStandardMaterial({
+            color: 0x5b21b6,
+            emissive: 0x2e1065,
+            roughness: 0.7
+        });
         const body = new THREE.Mesh(bodyGeom, bodyMat);
         group.add(body);
 
-        // Stylized wings
+        // Pointed purple bat ears
+        const earGeom = new THREE.ConeGeometry(2.2, 5.5, 5);
+        const earL = new THREE.Mesh(earGeom, bodyMat);
+        earL.position.set(-3.2, 6.8, 0.5);
+        earL.rotation.z = 0.25;
+        const earR = new THREE.Mesh(earGeom, bodyMat);
+        earR.position.set(3.2, 6.8, 0.5);
+        earR.rotation.z = -0.25;
+        group.add(earL, earR);
+
+        // Glowing orange-yellow eyes
+        const eyeGeom = new THREE.SphereGeometry(1.5, 8, 8);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffb300 });
+        const eyeL = new THREE.Mesh(eyeGeom, eyeMat);
+        eyeL.position.set(-2.5, 1.8, 6.1);
+        const eyeR = new THREE.Mesh(eyeGeom, eyeMat);
+        eyeR.position.set(2.5, 1.8, 6.1);
+        group.add(eyeL, eyeR);
+
+        // Stylized purple wings
         const wingShape = new THREE.Shape();
         wingShape.moveTo(0, 0);
         wingShape.lineTo(16, 12);
         wingShape.lineTo(12, 0);
         wingShape.lineTo(16, -6);
         wingShape.lineTo(0, 0);
-        
+
         const wingGeom = new THREE.ShapeGeometry(wingShape);
-        const wingMat = new THREE.MeshStandardMaterial({ color: 0x553311, side: THREE.DoubleSide });
-        
+        const wingMat = new THREE.MeshStandardMaterial({
+            color: 0x7e22ce,
+            emissive: 0x3b0764,
+            roughness: 0.65,
+            side: THREE.DoubleSide
+        });
+
         const leftWing = new THREE.Mesh(wingGeom, wingMat);
         leftWing.position.set(4, 0, 0);
         const rightWing = new THREE.Mesh(wingGeom, wingMat);
