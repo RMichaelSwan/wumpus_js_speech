@@ -167,7 +167,11 @@ export class MarkerManager {
     }
 
     _createWumpusMesh() {
+        const outer = new THREE.Group();
         const group = new THREE.Group();
+        // Rotate local +Y (feet->head) to +Z (outward normal) so Wumpus stands upright facing forward
+        group.rotation.x = Math.PI / 2;
+        outer.add(group);
 
         // 1. Hunched Muscular Demon Body
         const torsoGeom = new THREE.DodecahedronGeometry(20, 1);
@@ -347,10 +351,10 @@ export class MarkerManager {
         group.add(leftArm);
         group.add(rightArm);
 
-        // Store animated parts in userData
-        group.userData = { jawGroup, headGroup, eyeGlow, leftArm, rightArm };
-        group.name = 'wumpus';
-        return group;
+        // Store animated parts in userData on outer root
+        outer.userData = { jawGroup, headGroup, eyeGlow, leftArm, rightArm };
+        outer.name = 'wumpus';
+        return outer;
     }
 
     _createPitMesh() {
@@ -444,7 +448,11 @@ export class MarkerManager {
     }
 
     _createBatMesh() {
+        const outer = new THREE.Group();
         const group = new THREE.Group();
+        // Rotate local +Y (bottom->ears) to +Z (outward normal) so Bat faces forward instead of up
+        group.rotation.x = Math.PI / 2;
+        outer.add(group);
 
         // Central purple bat body
         const bodyGeom = new THREE.SphereGeometry(7, 10, 10);
@@ -499,9 +507,9 @@ export class MarkerManager {
 
         group.add(leftWing);
         group.add(rightWing);
-        group.userData = { leftWing, rightWing };
-        group.name = 'bat';
-        return group;
+        outer.userData = { leftWing, rightWing };
+        outer.name = 'bat';
+        return outer;
     }
 
     _createArrowMesh() {
