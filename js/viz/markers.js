@@ -247,24 +247,61 @@ export class MarkerManager {
     _createPitMesh() {
         const group = new THREE.Group();
 
-        // Dark vortex / funnel
-        const coneGeom = new THREE.CylinderGeometry(18, 2, 22, 16, 1, true);
-        const coneMat = new THREE.MeshStandardMaterial({
-            color: 0x111111,
-            emissive: 0x221133,
+        // 1. Pitch-black Event Horizon Core
+        const coreGeom = new THREE.SphereGeometry(12.5, 24, 24);
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+        const core = new THREE.Mesh(coreGeom, coreMat);
+        group.add(core);
+
+        // 2. Swirling Accretion Disk texture
+        const diskCanvas = document.createElement('canvas');
+        diskCanvas.width = 128;
+        diskCanvas.height = 128;
+        const dctx = diskCanvas.getContext('2d');
+        const cx = 64, cy = 64;
+        for (let i = 0; i < 6; i++) {
+            const startAng = (i * Math.PI * 2) / 6;
+            const grad = dctx.createRadialGradient(cx, cy, 18, cx, cy, 62);
+            grad.addColorStop(0.0, 'rgba(255, 180, 255, 0.95)');
+            grad.addColorStop(0.35, 'rgba(168, 85, 247, 0.85)');
+            grad.addColorStop(0.7, 'rgba(76, 29, 149, 0.5)');
+            grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+            dctx.strokeStyle = grad;
+            dctx.lineWidth = 10;
+            dctx.beginPath();
+            dctx.arc(cx, cy, 38, startAng, startAng + 0.78);
+            dctx.stroke();
+        }
+        const diskTex = new THREE.CanvasTexture(diskCanvas);
+        const diskGeom = new THREE.RingGeometry(12.8, 25, 32);
+        const diskMat = new THREE.MeshBasicMaterial({
+            map: diskTex,
+            transparent: true,
+            opacity: 0.95,
             side: THREE.DoubleSide,
-            wireframe: false
+            depthWrite: false
         });
-        const cone = new THREE.Mesh(coneGeom, coneMat);
-        cone.rotation.x = Math.PI / 2;
-        group.add(cone);
+        const accretionDisk = new THREE.Mesh(diskGeom, diskMat);
+        group.add(accretionDisk);
 
-        // Rim
-        const rimGeom = new THREE.TorusGeometry(18, 2, 8, 24);
-        const rimMat = new THREE.MeshBasicMaterial({ color: 0x663399 });
-        const rim = new THREE.Mesh(rimGeom, rimMat);
-        group.add(rim);
+        // 3. Glowing Photon Ring
+        const photonGeom = new THREE.TorusGeometry(13.2, 1.4, 10, 32);
+        const photonMat = new THREE.MeshBasicMaterial({ color: 0xe879f9 });
+        const photonRing = new THREE.Mesh(photonGeom, photonMat);
+        group.add(photonRing);
 
+        // 4. Secondary counter-rotating faint swirl ring (gives gravitational lensing feel)
+        const lensGeom = new THREE.TorusGeometry(16.5, 0.8, 8, 28);
+        const lensMat = new THREE.MeshBasicMaterial({
+            color: 0x818cf8,
+            transparent: true,
+            opacity: 0.65
+        });
+        const lensRing = new THREE.Mesh(lensGeom, lensMat);
+        lensRing.rotation.x = 0.55;
+        group.add(lensRing);
+
+        group.userData = { accretionDisk, photonRing, lensRing };
         group.name = 'pit';
         return group;
     }
@@ -421,6 +458,23 @@ export class MarkerManager {
                 const angle = 0.4 * Math.sin(time * 8);
                 bat.userData.leftWing.rotation.y = angle;
                 bat.userData.rightWing.rotation.y = -angle;
+            }
+        });
+
+        // Idle animations: Black hole pits swirling accretion disk & pulsing photon ring
+        this.pitMeshes.forEach((pit, idx) => {
+            if (!pit.visible) return;
+            const { accretionDisk, photonRing, lensRing } = pit.userData || {};
+            if (accretionDisk) {
+                accretionDisk.rotation.z = time * (1.8 + idx * 0.25);
+            }
+            if (lensRing) {
+                lensRing.rotation.z = -time * 1.1;
+                lensRing.rotation.y = Math.sin(time * 0.9 + idx) * 0.35;
+            }
+            if (photonRing) {
+                const pScale = 1 + 0.06 * Math.sin(time * 4.5 + idx);
+                photonRing.scale.set(pScale, pScale, 1);
             }
         });
 
