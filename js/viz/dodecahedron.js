@@ -394,7 +394,7 @@ export class CaveGraph {
             });
         }
 
-        // 2. Create Tunnels (Edges)
+        // 2. Create Tunnels (Edges) — distinguishes 2-way roads vs 1-way slides/windows
         const drawnEdges = new Set();
         for (const [idStr, room] of Object.entries(rooms)) {
             const u = Number(idStr);
@@ -405,9 +405,12 @@ export class CaveGraph {
                 if (!drawnEdges.has(edgeKey)) {
                     drawnEdges.add(edgeKey);
                     const vPos = this.nodeMeshes.get(v).position;
-                    const tunnel = this._createTunnel(uPos, vPos);
-                    tunnel.userData = { u, v, key: edgeKey };
+                    const reverseExists = Boolean(rooms[v] && rooms[v].outs.includes(u));
+                    const oneWay = !reverseExists;
+                    const { mesh: tunnel, arrowMesh } = this._createTunnel(uPos, vPos, oneWay);
+                    tunnel.userData = { u, v, key: edgeKey, oneWay, arrowMesh };
                     this.graphGroup.add(tunnel);
+                    if (arrowMesh) this.graphGroup.add(arrowMesh);
                     this.tunnelMeshes.push(tunnel);
                     this.tunnelMap.set(edgeKey, tunnel);
                 }
@@ -415,9 +418,51 @@ export class CaveGraph {
         }
     }
 
-    _createTunnel(p1, p2) {
+    _createTunnel(p1, p2, oneWay = false) {
         const distance = p1.distanceTo(p2);
-        const geom = new THREE.CylinderGeometry(3.5, 3.5, distance, 12);
+        const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+        const mapName = this.mapData.name;
+        const control = mid.clone();
+
+        if (mapName === 'risk') {
+            // Arch long chords cleanly OUTSIDE the convex hull, with staggered heights so crossings bridge over each other
+            const baseR = 143;
+            const extraArch = Math.max(0, (distance - 90) * 0.34);
+            const targetR = baseR + extraArch;
+            if (control.lengthSq() < 1e-4) {
+                control.set(0, targetR, 0);
+            } else {
+                control.normalize().multiplyScalar(targetR);
+            }
+        } else if (mapName === 'waterslide') {
+            // Long wrap-around jump (e.g. 17 -> 2) arcs cleanly over the top of the torus ring
+            if (distance > 165) {
+                control.y += 95;
+                const hLen = Math.hypot(control.x, control.z);
+                if (hLen > 1e-3) {
+                    control.x *= 1.15;
+                    control.z *= 1.15;
+                }
+            } else if (distance > 110) {
+                // Push tier-jump diagonals slightly outward away from torus centerline
+                const radial = new THREE.Vector3(mid.x, 0, mid.z);
+                if (radial.lengthSq() > 1e-3) {
+                    radial.normalize();
+                    control.addScaledVector(radial, 24);
+                }
+                control.y += mid.y >= 0 ? 12 : -12;
+            }
+        }
+
+        let geom;
+        let curve = null;
+        if (control.distanceTo(mid) > 1.5) {
+            curve = new THREE.QuadraticBezierCurve3(p1, control, p2);
+            geom = new THREE.TubeGeometry(curve, 18, 3.2, 8, false);
+        } else {
+            geom = new THREE.CylinderGeometry(3.2, 3.2, distance, 10);
+        }
+
         const mat = new THREE.MeshStandardMaterial({
             color: 0x334455,
             roughness: 0.5,
@@ -426,18 +471,36 @@ export class CaveGraph {
         });
         const mesh = new THREE.Mesh(geom, mat);
 
-        // Position cylinder at midpoint
-        const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
-        mesh.position.copy(mid);
-
-        // Orient cylinder from p1 to p2
-        const direction = new THREE.Vector3().subVectors(p2, p1).normalize();
-        const orientation = new THREE.Vector3(0, 1, 0); // cylinder default height axis is Y
-        const quaternion = new THREE.Quaternion().setFromUnitVectors(orientation, direction);
-        mesh.setRotationFromQuaternion(quaternion);
+        if (!curve) {
+            mesh.position.copy(mid);
+            const direction = new THREE.Vector3().subVectors(p2, p1).normalize();
+            const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+            mesh.setRotationFromQuaternion(quaternion);
+        }
         mesh.renderOrder = 2;
 
-        return mesh;
+        // Directional cone arrow for one-way tunnels / windows
+        let arrowMesh = null;
+        if (oneWay) {
+            const arrowGeom = new THREE.ConeGeometry(6.2, 14, 8);
+            const arrowMat = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.9
+            });
+            arrowMesh = new THREE.Mesh(arrowGeom, arrowMat);
+            const pt = curve ? curve.getPointAt(0.55) : mid.clone();
+            const tangent = curve
+                ? curve.getTangentAt(0.55).normalize()
+                : new THREE.Vector3().subVectors(p2, p1).normalize();
+            arrowMesh.position.copy(pt);
+            arrowMesh.setRotationFromQuaternion(
+                new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent)
+            );
+            arrowMesh.renderOrder = 3;
+        }
+
+        return { mesh, arrowMesh };
     }
 
     _createRoomSprite(roomId, clues = {}) {
