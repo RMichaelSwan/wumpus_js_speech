@@ -192,15 +192,52 @@ export class WumpusViz {
         dom.addEventListener('pointerup', onPointerUp, { passive: true });
     }
 
+    _getAspectZoomScale() {
+        let aspect = this.camera ? (this.camera.aspect || 1) : 1;
+        if (this.canvas && this.canvas.clientWidth > 0 && this.canvas.clientHeight > 0) {
+            aspect = this.canvas.clientWidth / this.canvas.clientHeight;
+        }
+        // Pull camera back in portrait mode so horizontal field of view fits the full cave
+        if (aspect < 1) {
+            return Math.min(2.05, 1 / Math.max(aspect, 0.48));
+        }
+        return 1;
+    }
+
+    _getTargetRadius() {
+        return 385 * this._getAspectZoomScale();
+    }
+
     _setupResizeObserver() {
         const resize = () => {
             const width = this.canvas.clientWidth;
             const height = this.canvas.clientHeight;
             if (width === 0 || height === 0) return;
 
+            const prevAspect = this.camera.aspect || 1;
+            const newAspect = width / height;
+
             this.renderer.setSize(width, height, false);
-            this.camera.aspect = width / height;
+            this.camera.aspect = newAspect;
             this.camera.updateProjectionMatrix();
+
+            // Adjust maxDistance so portrait users can zoom out comfortably
+            if (this.controls) {
+                const scale = this._getAspectZoomScale();
+                this.controls.maxDistance = Math.max(650, 650 * scale);
+            }
+
+            // Re-frame camera when crossing between landscape and portrait (or on first layout)
+            const crossedOrientation = (prevAspect < 1) !== (newAspect < 1);
+            if (!this._didInitialFrame || crossedOrientation) {
+                this._didInitialFrame = true;
+                const dist = this._getTargetRadius();
+                const dir = this.camera.position.lengthSq() > 0.01
+                    ? this.camera.position.clone().normalize()
+                    : new THREE.Vector3(0, 0.13, 0.99).normalize();
+                this.camera.position.copy(dir.multiplyScalar(dist));
+                if (this.controls) this.controls.update();
+            }
         };
 
         const observer = new ResizeObserver(resize);
@@ -267,7 +304,7 @@ export class WumpusViz {
 
         const node = this.caveGraph.nodeMeshes.get(roomId);
         const normal = node.position.clone().normalize();
-        const targetRadius = 385; // gentle zoom with breathing room around the map
+        const targetRadius = this._getTargetRadius(); // gentle zoom, scaled for portrait screens
         const targetPos = normal.multiplyScalar(targetRadius);
 
         if (!smooth) {
