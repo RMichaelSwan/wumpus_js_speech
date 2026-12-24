@@ -34,25 +34,93 @@ export class MarkerManager {
 
     _createPlayerMesh() {
         const group = new THREE.Group();
-        
-        // Stylized crystal / arrowhead
-        const geom = new THREE.ConeGeometry(12, 28, 4);
-        const mat = new THREE.MeshStandardMaterial({
-            color: 0x00f0ff,
-            emissive: 0x006699,
-            roughness: 0.2,
-            metalness: 0.8
-        });
-        const cone = new THREE.Mesh(geom, mat);
-        cone.rotation.x = Math.PI / 2; // point outwards
-        group.add(cone);
 
-        // Glowing base ring
-        const ringGeom = new THREE.TorusGeometry(14, 2, 8, 24);
+        // Little explorer/hunter figure standing upright along +Z (orientOutward aims +Z radially away from cave)
+        const figure = new THREE.Group();
+        // Rotate local +Y (head-to-feet) to +Z so hunter stands outward on the node
+        figure.rotation.x = Math.PI / 2;
+
+        // Glowing base halo pad
+        const ringGeom = new THREE.TorusGeometry(11, 1.3, 8, 24);
         const ringMat = new THREE.MeshBasicMaterial({ color: 0x33ffff });
         const ring = new THREE.Mesh(ringGeom, ringMat);
-        group.add(ring);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 1;
+        figure.add(ring);
 
+        // Boots / Legs
+        const bootMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+        const legGeom = new THREE.CylinderGeometry(2.2, 2.0, 7, 8);
+        const legL = new THREE.Mesh(legGeom, bootMat);
+        legL.position.set(-2.8, 4.5, 0);
+        const legR = new THREE.Mesh(legGeom, bootMat);
+        legR.position.set(2.8, 4.5, 0);
+        figure.add(legL, legR);
+
+        // Tunic / Torso
+        const tunicMat = new THREE.MeshStandardMaterial({
+            color: 0x00c8e6,
+            emissive: 0x004466,
+            roughness: 0.35,
+            metalness: 0.3
+        });
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 6.2, 12, 10), tunicMat);
+        torso.position.y = 12.5;
+        figure.add(torso);
+
+        // Arms holding a tiny bow
+        const armGeom = new THREE.CylinderGeometry(1.5, 1.5, 8, 8);
+        const armL = new THREE.Mesh(armGeom, tunicMat);
+        armL.position.set(-6.0, 13.5, 1.2);
+        armL.rotation.z = 0.45;
+        const armR = new THREE.Mesh(armGeom, tunicMat);
+        armR.position.set(6.0, 13.5, 2.0);
+        armR.rotation.z = -0.55;
+        armR.rotation.x = -0.6;
+        figure.add(armL, armR);
+
+        // Miniature wooden bow in right hand
+        const bowGeom = new THREE.TorusGeometry(5.2, 0.7, 6, 14, Math.PI * 1.1);
+        const bowMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.6 });
+        const bow = new THREE.Mesh(bowGeom, bowMat);
+        bow.position.set(8.2, 13.5, 4.0);
+        bow.rotation.y = Math.PI / 2;
+        bow.rotation.z = -0.55;
+        figure.add(bow);
+
+        // Head
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xfbd38d, roughness: 0.6 });
+        const head = new THREE.Mesh(new THREE.SphereGeometry(5.0, 14, 14), skinMat);
+        head.position.y = 22.0;
+        figure.add(head);
+
+        // Eyes
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        const eyeGeom = new THREE.SphereGeometry(0.9, 6, 6);
+        const eyeL = new THREE.Mesh(eyeGeom, eyeMat);
+        eyeL.position.set(-1.8, 22.5, 4.3);
+        const eyeR = new THREE.Mesh(eyeGeom, eyeMat);
+        eyeR.position.set(1.8, 22.5, 4.3);
+        figure.add(eyeL, eyeR);
+
+        // Pointed explorer cap with bright brim
+        const capMat = new THREE.MeshStandardMaterial({
+            color: 0x0ea5e9,
+            emissive: 0x0369a1,
+            roughness: 0.4
+        });
+        const brim = new THREE.Mesh(new THREE.TorusGeometry(4.8, 1.0, 8, 16), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+        brim.position.y = 25.0;
+        brim.rotation.x = Math.PI / 2;
+        figure.add(brim);
+
+        const hat = new THREE.Mesh(new THREE.ConeGeometry(4.6, 10, 10), capMat);
+        hat.position.set(0, 29.8, -0.8);
+        hat.rotation.x = -0.18;
+        figure.add(hat);
+
+        group.add(figure);
+        group.userData = { figure };
         group.name = 'player';
         return group;
     }
@@ -247,61 +315,63 @@ export class MarkerManager {
     _createPitMesh() {
         const group = new THREE.Group();
 
-        // 1. Pitch-black Event Horizon Core
-        const coreGeom = new THREE.SphereGeometry(12.5, 24, 24);
-        const coreMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
-        const core = new THREE.Mesh(coreGeom, coreMat);
+        // 1. Pitch-black singularity core
+        const core = new THREE.Mesh(
+            new THREE.SphereGeometry(11.0, 24, 24),
+            new THREE.MeshBasicMaterial({ color: 0x000000 })
+        );
         group.add(core);
 
-        // 2. Swirling Accretion Disk texture
-        const diskCanvas = document.createElement('canvas');
-        diskCanvas.width = 128;
-        diskCanvas.height = 128;
-        const dctx = diskCanvas.getContext('2d');
-        const cx = 64, cy = 64;
-        for (let i = 0; i < 6; i++) {
-            const startAng = (i * Math.PI * 2) / 6;
-            const grad = dctx.createRadialGradient(cx, cy, 18, cx, cy, 62);
-            grad.addColorStop(0.0, 'rgba(255, 180, 255, 0.95)');
-            grad.addColorStop(0.35, 'rgba(168, 85, 247, 0.85)');
-            grad.addColorStop(0.7, 'rgba(76, 29, 149, 0.5)');
-            grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
-            dctx.strokeStyle = grad;
-            dctx.lineWidth = 10;
-            dctx.beginPath();
-            dctx.arc(cx, cy, 38, startAng, startAng + 0.78);
-            dctx.stroke();
+        // 2. Tight bright glowing Event Horizon halo (no Saturn ring!)
+        const horizonRing = new THREE.Mesh(
+            new THREE.TorusGeometry(11.5, 0.9, 10, 32),
+            new THREE.MeshBasicMaterial({
+                color: 0xf5d0fe,
+                transparent: true,
+                opacity: 0.95
+            })
+        );
+        group.add(horizonRing);
+
+        const horizonGlow = new THREE.Mesh(
+            new THREE.SphereGeometry(13.8, 20, 20),
+            new THREE.MeshBasicMaterial({
+                color: 0xa855f7,
+                transparent: true,
+                opacity: 0.28,
+                depthWrite: false
+            })
+        );
+        group.add(horizonGlow);
+
+        // 3. Infalling stars / dust particles spiraling into the black hole
+        const particleCount = 48;
+        const positions = new Float32Array(particleCount * 3);
+        const particleMeta = [];
+        for (let i = 0; i < particleCount; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 12 + Math.random() * 19;
+            const z = (Math.random() - 0.5) * 14;
+            const speed = 4.5 + Math.random() * 5.0;
+            const swirl = 2.0 + Math.random() * 2.5;
+            particleMeta.push({ angle, radius, z, speed, swirl });
+            positions[i * 3] = Math.cos(angle) * radius;
+            positions[i * 3 + 1] = Math.sin(angle) * radius;
+            positions[i * 3 + 2] = z;
         }
-        const diskTex = new THREE.CanvasTexture(diskCanvas);
-        const diskGeom = new THREE.RingGeometry(12.8, 25, 32);
-        const diskMat = new THREE.MeshBasicMaterial({
-            map: diskTex,
+        const pGeom = new THREE.BufferGeometry();
+        pGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const pMat = new THREE.PointsMaterial({
+            color: 0xfff7ff,
+            size: 2.6,
             transparent: true,
-            opacity: 0.95,
-            side: THREE.DoubleSide,
+            opacity: 0.92,
             depthWrite: false
         });
-        const accretionDisk = new THREE.Mesh(diskGeom, diskMat);
-        group.add(accretionDisk);
+        const particles = new THREE.Points(pGeom, pMat);
+        group.add(particles);
 
-        // 3. Glowing Photon Ring
-        const photonGeom = new THREE.TorusGeometry(13.2, 1.4, 10, 32);
-        const photonMat = new THREE.MeshBasicMaterial({ color: 0xe879f9 });
-        const photonRing = new THREE.Mesh(photonGeom, photonMat);
-        group.add(photonRing);
-
-        // 4. Secondary counter-rotating faint swirl ring (gives gravitational lensing feel)
-        const lensGeom = new THREE.TorusGeometry(16.5, 0.8, 8, 28);
-        const lensMat = new THREE.MeshBasicMaterial({
-            color: 0x818cf8,
-            transparent: true,
-            opacity: 0.65
-        });
-        const lensRing = new THREE.Mesh(lensGeom, lensMat);
-        lensRing.rotation.x = 0.55;
-        group.add(lensRing);
-
-        group.userData = { accretionDisk, photonRing, lensRing };
+        group.userData = { horizonRing, horizonGlow, particles, particleMeta };
         group.name = 'pit';
         return group;
     }
@@ -461,27 +531,46 @@ export class MarkerManager {
             }
         });
 
-        // Idle animations: Black hole pits swirling accretion disk & pulsing photon ring
+        // Idle animations: Black hole pits pulling in spiraling star/dust particles + pulsing event horizon
+        const dt = this._lastUpdateTime ? Math.min(0.05, Math.max(0.001, time - this._lastUpdateTime)) : 0.016;
+        this._lastUpdateTime = time;
+
         this.pitMeshes.forEach((pit, idx) => {
             if (!pit.visible) return;
-            const { accretionDisk, photonRing, lensRing } = pit.userData || {};
-            if (accretionDisk) {
-                accretionDisk.rotation.z = time * (1.8 + idx * 0.25);
+            const { horizonRing, horizonGlow, particles, particleMeta } = pit.userData || {};
+            if (horizonRing) {
+                const pScale = 1 + 0.05 * Math.sin(time * 4.5 + idx);
+                horizonRing.scale.set(pScale, pScale, 1);
             }
-            if (lensRing) {
-                lensRing.rotation.z = -time * 1.1;
-                lensRing.rotation.y = Math.sin(time * 0.9 + idx) * 0.35;
+            if (horizonGlow) {
+                horizonGlow.material.opacity = 0.24 + 0.1 * Math.sin(time * 3.8 + idx);
             }
-            if (photonRing) {
-                const pScale = 1 + 0.06 * Math.sin(time * 4.5 + idx);
-                photonRing.scale.set(pScale, pScale, 1);
+            if (particles && particleMeta) {
+                const posAttr = particles.geometry.attributes.position;
+                for (let i = 0; i < particleMeta.length; i++) {
+                    const p = particleMeta[i];
+                    // Spiral inward toward event horizon (faster as it gets closer)
+                    const pull = 1 + (28 - p.radius) * 0.06;
+                    p.radius -= p.speed * pull * dt;
+                    p.angle += p.swirl * pull * dt;
+                    p.z *= 0.94;
+                    if (p.radius <= 10.5) {
+                        p.radius = 24 + Math.random() * 9;
+                        p.angle = Math.random() * Math.PI * 2;
+                        p.z = (Math.random() - 0.5) * 14;
+                    }
+                    posAttr.setXYZ(i, Math.cos(p.angle) * p.radius, Math.sin(p.angle) * p.radius, p.z);
+                }
+                posAttr.needsUpdate = true;
             }
         });
 
-        // Player idle pulse
+        // Player idle gentle bob
         if (!this.activeMoveAnimation && this.playerMesh.visible) {
-            const pulse = 1 + 0.04 * Math.sin(time * 4);
-            this.playerMesh.scale.set(pulse, pulse, pulse);
+            const { figure } = this.playerMesh.userData || {};
+            if (figure) {
+                figure.position.z = Math.sin(time * 3.2) * 1.6;
+            }
         }
 
         // Player move animation along path
