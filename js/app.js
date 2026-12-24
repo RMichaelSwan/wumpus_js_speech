@@ -327,6 +327,22 @@ class App {
         }
     }
 
+    _playSenseEffects(status, startDelayMs = 420) {
+        if (!status) return;
+        let delay = startDelayMs;
+        if (status.nearPit) {
+            setTimeout(() => this.sfx.playSenseDraft(), delay);
+            delay += 650;
+        }
+        if (status.nearBats) {
+            setTimeout(() => this.sfx.playSenseBats(), delay);
+            delay += 460;
+        }
+        if (status.nearWumpus) {
+            setTimeout(() => this.sfx.playSenseWumpus(), delay);
+        }
+    }
+
     executeMove(targetRoom, options = {}) {
         if (!options.fromReplay && this.isReplaying) return;
         if (this.game.status !== GameStatus.PLAYING) {
@@ -372,7 +388,9 @@ class App {
                 this._saveLastGameRecord('GAME OVER 💀', 'Collapsed from exhaustion (100 moves).', 'lose');
             }
         } else if (res.result === ActionResult.MOVE_SUCCESSFUL) {
-            this.terminal.printStatus(this.game.getStatus());
+            const st = this.game.getStatus();
+            this.terminal.printStatus(st);
+            this._playSenseEffects(st, res.batsInvolved ? 720 : 420);
         }
 
         this.hud.updateStats(this.game.getStatus());
@@ -427,8 +445,10 @@ class App {
                 this._saveLastGameRecord('GAME OVER 💀', 'Out of arrows!', 'lose');
             }
         } else if (res.result === ActionResult.WUMPUS_MISSED) {
+            const st = this.game.getStatus();
             this.terminal.print("SWISH! The wumpus didn't like that. He may have moved to a quieter room.");
-            this.terminal.printStatus(this.game.getStatus());
+            this.terminal.printStatus(st);
+            this._playSenseEffects(st, 500);
         }
 
         this.hud.updateStats(this.game.getStatus());

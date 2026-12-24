@@ -429,4 +429,112 @@ export class SoundFX {
             osc.stop(now + n.t + n.d + 0.02);
         }
     }
+
+    /**
+     * Proximity warning: eerie wind blow for a pit draft
+     */
+    playSenseDraft() {
+        const ctx = this._ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        const noise = ctx.createBufferSource();
+        noise.buffer = this._noiseBuffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(260, now);
+        filter.frequency.linearRampToValueAtTime(540, now + 0.38);
+        filter.frequency.exponentialRampToValueAtTime(210, now + 0.92);
+        filter.Q.setValueAtTime(3.0, now);
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.14, now + 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this._out());
+        noise.start(now, 0, 0.98);
+    }
+
+    /**
+     * Proximity warning: quiet distant bats chirping
+     */
+    playSenseBats() {
+        const ctx = this._ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        const chirps = [
+            { t: 0.00, f0: 2150, f1: 1450 },
+            { t: 0.14, f0: 2450, f1: 1620 },
+            { t: 0.32, f0: 2050, f1: 1380 }
+        ];
+        for (const c of chirps) {
+            const osc = ctx.createOscillator();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(c.f0, now + c.t);
+            osc.frequency.exponentialRampToValueAtTime(c.f1, now + c.t + 0.065);
+
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.001, now + c.t);
+            gain.gain.linearRampToValueAtTime(0.045, now + c.t + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + c.t + 0.075);
+
+            osc.connect(gain);
+            gain.connect(this._out());
+            osc.start(now + c.t);
+            osc.stop(now + c.t + 0.08);
+        }
+    }
+
+    /**
+     * Proximity warning: ominous sniff / faint low Wumpus rumble
+     */
+    playSenseWumpus() {
+        const ctx = this._ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        // Faint low breathing rumble
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(92, now);
+        osc.frequency.exponentialRampToValueAtTime(62, now + 0.55);
+
+        const lpf = ctx.createBiquadFilter();
+        lpf.type = 'lowpass';
+        lpf.frequency.setValueAtTime(240, now);
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.11, now + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+
+        osc.connect(lpf);
+        lpf.connect(gain);
+        gain.connect(this._out());
+        osc.start(now);
+        osc.stop(now + 0.6);
+
+        // Quick double-sniff
+        [0.02, 0.22].forEach((offset) => {
+            const n = ctx.createBufferSource();
+            n.buffer = this._noiseBuffer;
+            const bpf = ctx.createBiquadFilter();
+            bpf.type = 'bandpass';
+            bpf.frequency.setValueAtTime(1200, now + offset);
+            bpf.Q.setValueAtTime(2.0, now + offset);
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.001, now + offset);
+            g.gain.linearRampToValueAtTime(0.08, now + offset + 0.025);
+            g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.1);
+            n.connect(bpf);
+            bpf.connect(g);
+            g.connect(this._out());
+            n.start(now + offset, Math.random() * 0.4, 0.11);
+        });
+    }
 }
