@@ -46,8 +46,8 @@ export class WumpusViz {
         this._setupLighting();
 
         // Subsystems
-        this.caveGraph = new CaveGraph(this.scene, this.mapData, 'solid_green');
-        this.caveGraph.setTheme('solid_green', this.scene, this.ambientLight);
+        this.caveGraph = new CaveGraph(this.scene, this.mapData, 'christmas');
+        this.caveGraph.setTheme('christmas', this.scene, this.ambientLight);
         this.markers = new MarkerManager(this.scene);
         this.difficulty = new DifficultyManager();
 

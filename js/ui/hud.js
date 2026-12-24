@@ -38,7 +38,8 @@ export class HUD {
                 </div>
                 <div class="hud-settings">
                     <select id="hud-theme" class="hud-select" title="Cave Visual Theme">
-                        <option value="solid_green" selected>Theme: Classic Green (Solid)</option>
+                        <option value="christmas" selected>Theme: Christmas (Red &amp; Green)</option>
+                        <option value="solid_green">Theme: Classic Green (Solid)</option>
                         <option value="obsidian">Theme: Obsidian Basalt (Solid)</option>
                         <option value="cave_rock">Theme: Cavern Rock (Solid)</option>
                         <option value="wireframe_crystal">Theme: Neon Crystal (Translucent)</option>
