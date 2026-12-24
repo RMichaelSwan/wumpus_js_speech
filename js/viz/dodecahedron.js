@@ -415,11 +415,11 @@ export class CaveGraph {
 
             // Billboard sprite for room number & clues
             const sprite = this._createRoomSprite(id);
-            // Push sprite slightly outwards along normal
+            // Keep number badge tucked tightly on the node surface so 3D entity icons stand clearly in front
             const normal = pos.clone().normalize();
-            sprite.position.copy(normal.clone().multiplyScalar(15));
-            sprite.scale.set(26, 26, 1);
-            sprite.renderOrder = 3;
+            sprite.position.copy(normal.clone().multiplyScalar(11.5));
+            sprite.scale.set(22, 22, 1);
+            sprite.renderOrder = 1;
             nodeGroup.add(sprite);
 
             this.graphGroup.add(nodeGroup);
@@ -537,7 +537,8 @@ export class CaveGraph {
         const material = new THREE.SpriteMaterial({
             map: texture,
             transparent: true,
-            depthTest: false
+            depthTest: true,
+            depthWrite: false
         });
         const sprite = new THREE.Sprite(material);
         sprite.userData = { canvas, ctx, texture, roomId };
@@ -624,6 +625,11 @@ export class CaveGraph {
         node.ring.visible = Boolean(active);
         node.ring.material.opacity = active ? 0.9 : 0.0;
         node.ring.material.color.setHex(color);
+        if (active) {
+            node.sprite.material.opacity = 1.0;
+        } else if (node.sprite.userData.baseOpacity !== undefined) {
+            node.sprite.material.opacity = node.sprite.userData.baseOpacity;
+        }
         const scale = active ? 1.15 : 1.0;
         node.group.scale.set(scale, scale, scale);
     }

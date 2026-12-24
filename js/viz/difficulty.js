@@ -39,11 +39,11 @@ export class DifficultyManager {
         const isGameOver = gameStatus !== 'PLAYING';
         const isWon = gameStatus === 'WON';
 
-        // 1. Position Markers
+        // 1. Position Markers slightly further outward so 3D icons sit clearly above node badges
         if (hunter && caveGraph.nodeMeshes.has(hunter)) {
             const hPos = caveGraph.nodeMeshes.get(hunter).position;
             if (!markerManager.activeMoveAnimation) {
-                markerManager.orientOutward(markerManager.playerMesh, hPos, 14);
+                markerManager.orientOutward(markerManager.playerMesh, hPos, 17);
             }
             markerManager.playerMesh.visible = true;
         }
@@ -51,14 +51,14 @@ export class DifficultyManager {
         // Position Wumpus
         if (wumpus && caveGraph.nodeMeshes.has(wumpus)) {
             const wPos = caveGraph.nodeMeshes.get(wumpus).position;
-            markerManager.orientOutward(markerManager.wumpusMesh, wPos, 16);
+            markerManager.orientOutward(markerManager.wumpusMesh, wPos, 24);
         }
 
         // Position Pits
         pits.forEach((pitRoom, idx) => {
             if (markerManager.pitMeshes[idx] && caveGraph.nodeMeshes.has(pitRoom)) {
                 const pPos = caveGraph.nodeMeshes.get(pitRoom).position;
-                markerManager.orientOutward(markerManager.pitMeshes[idx], pPos, 10);
+                markerManager.orientOutward(markerManager.pitMeshes[idx], pPos, 16);
             }
         });
 
@@ -66,7 +66,7 @@ export class DifficultyManager {
         bats.forEach((batRoom, idx) => {
             if (markerManager.batMeshes[idx] && caveGraph.nodeMeshes.has(batRoom)) {
                 const bPos = caveGraph.nodeMeshes.get(batRoom).position;
-                markerManager.orientOutward(markerManager.batMeshes[idx], bPos, 14);
+                markerManager.orientOutward(markerManager.batMeshes[idx], bPos, 21);
             }
         });
 
@@ -132,7 +132,16 @@ export class DifficultyManager {
                 node.sphere.material.transparent = sphereTransparent;
                 node.sphere.material.needsUpdate = true;
             }
-            node.sprite.material.opacity = nodeOpacity;
+            // Subtly dim the room number badge when a visible 3D entity occupies this room
+            // (restores to full opacity on hover so both the model and number are easy to read)
+            const hasVisibleEntity =
+                (id === hunter && markerManager.playerMesh.visible) ||
+                (id === wumpus && markerManager.wumpusMesh.visible) ||
+                pits.some((p, i) => p === id && markerManager.pitMeshes[i] && markerManager.pitMeshes[i].visible) ||
+                bats.some((b, i) => b === id && markerManager.batMeshes[i] && markerManager.batMeshes[i].visible);
+            const spriteOpacity = hasVisibleEntity ? Math.min(nodeOpacity, 0.38) : nodeOpacity;
+            node.sprite.userData.baseOpacity = spriteOpacity;
+            node.sprite.material.opacity = spriteOpacity;
 
             // Update badge content
             const clues = sensedClues[id] || {};
