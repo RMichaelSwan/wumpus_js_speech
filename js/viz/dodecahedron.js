@@ -295,9 +295,11 @@ export class CaveGraph {
             this.edgeLines.rotation.z = Math.PI / 2;
             this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'mobius') {
-            const bodyGeom = this._createMobiusGeometry(130, 38, 80, 8);
+            // Narrower ribbon than the node rails (±42) so the grid wraps cleanly around it
+            const bodyGeom = this._createMobiusGeometry(130, 34, 80, 8);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.name = 'mobius_body';
+            this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
         } else if (this.mapData.name === 'waterslide') {
             const bodyGeom = this._createPolygonalWaterslideGeometry(122, 33, 7, 5);
@@ -346,6 +348,7 @@ export class CaveGraph {
             });
             const sphere = new THREE.Mesh(sphereGeom, sphereMat);
             sphere.userData = { roomId: id };
+            sphere.renderOrder = 2;
             nodeGroup.add(sphere);
 
             // Glowing selection/accent ring
@@ -365,6 +368,7 @@ export class CaveGraph {
             const normal = pos.clone().normalize();
             sprite.position.copy(normal.clone().multiplyScalar(18));
             sprite.scale.set(32, 32, 1);
+            sprite.renderOrder = 3;
             nodeGroup.add(sprite);
 
             this.graphGroup.add(nodeGroup);
@@ -421,6 +425,7 @@ export class CaveGraph {
         const orientation = new THREE.Vector3(0, 1, 0); // cylinder default height axis is Y
         const quaternion = new THREE.Quaternion().setFromUnitVectors(orientation, direction);
         mesh.setRotationFromQuaternion(quaternion);
+        mesh.renderOrder = 2;
 
         return mesh;
     }
@@ -538,8 +543,15 @@ export class CaveGraph {
         // Update body mesh
         if (this.bodyMesh) {
             this.bodyMesh.visible = theme.bodyVisible;
+            this.bodyMesh.renderOrder = 0;
             if (theme.bodyVisible && theme.bodyProps) {
-                const matProps = { ...theme.bodyProps };
+                const matProps = {
+                    ...theme.bodyProps,
+                    // Push body slightly back in depth buffer so grid (nodes/tunnels) always wins draw priority
+                    polygonOffset: true,
+                    polygonOffsetFactor: 2,
+                    polygonOffsetUnits: 2
+                };
                 if (this.mapData.name === 'mobius') {
                     matProps.side = THREE.DoubleSide;
                     matProps.flatShading = false;
