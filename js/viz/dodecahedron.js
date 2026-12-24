@@ -134,6 +134,7 @@ export class CaveGraph {
         this.tunnelMeshes = [];      // array of cylinder meshes connecting rooms
         this.tunnelMap = new Map();  // 'min-max' -> cylinder mesh
         this.bodyMesh = null;
+        this.edgeLines = null;
 
         this._buildGraph();
     }
@@ -187,6 +188,17 @@ export class CaveGraph {
             this.bodyMesh.rotation.z = Math.PI / 2;
             this.bodyMesh.name = 'dodecahedron_body';
             this.graphGroup.add(this.bodyMesh);
+
+            // Subtle crisp facet edges so solid polygons pop
+            const edgesGeom = new THREE.EdgesGeometry(bodyGeom);
+            const edgesMat = new THREE.LineBasicMaterial({
+                color: 0xd4af37,
+                transparent: true,
+                opacity: 0.45
+            });
+            this.edgeLines = new THREE.LineSegments(edgesGeom, edgesMat);
+            this.edgeLines.rotation.z = Math.PI / 2;
+            this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'mobius') {
             const bodyGeom = this._createMobiusGeometry(130, 38, 80, 8);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
@@ -430,6 +442,17 @@ export class CaveGraph {
                 } else {
                     this.bodyMesh.material = new THREE.MeshStandardMaterial(matProps);
                 }
+            }
+        }
+
+        if (this.edgeLines) {
+            this.edgeLines.visible = theme.bodyVisible;
+            if (theme.edgeColor !== undefined) {
+                this.edgeLines.material.color.setHex(theme.edgeColor);
+                this.edgeLines.material.opacity = 0.55;
+            } else {
+                this.edgeLines.material.color.setHex(theme.tunnelColor);
+                this.edgeLines.material.opacity = 0.3;
             }
         }
 

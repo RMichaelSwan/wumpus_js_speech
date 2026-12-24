@@ -1,3 +1,5 @@
+import { THEMES } from './dodecahedron.js';
+
 /**
  * Manages Fog of War and entity visibility across the three difficulty tiers:
  * - 'hardest': Classic mode. Strict fog of war. Only current room and immediate exits visible.
@@ -144,32 +146,37 @@ export class DifficultyManager {
             });
         }
 
-        // 4. Update Tunnels
+        // 4. Update Tunnels (theme-aware colors)
+        const theme = THEMES[caveGraph.currentThemeKey] || THEMES.christmas;
+        const activeColor = theme.activeTunnelColor !== undefined ? theme.activeTunnelColor : 0x00f0ff;
+        const activeEmissive = theme.activeTunnelEmissive !== undefined ? theme.activeTunnelEmissive : 0x003344;
+        const baseColor = theme.tunnelColor;
+        const baseEmissive = theme.tunnelEmissive;
+
         for (const tunnel of caveGraph.tunnelMeshes) {
             const { u, v } = tunnel.userData;
             const isConnectedToHunter = (u === hunter && exitSet.has(v)) || (v === hunter && exitSet.has(u));
 
             if (isConnectedToHunter) {
-                // Highlight active tunnels with pulsing cyan/gold
-                tunnel.material.color.setHex(0x00f0ff);
-                tunnel.material.emissive.setHex(0x003344);
+                tunnel.material.color.setHex(activeColor);
+                tunnel.material.emissive.setHex(activeEmissive);
                 tunnel.material.opacity = 1.0;
                 tunnel.material.transparent = false;
             } else if (this.mode === 'hardest' && !isGameOver) {
-                tunnel.material.color.setHex(0x1a2530);
+                tunnel.material.color.setHex(baseColor);
                 tunnel.material.emissive.setHex(0x000000);
                 tunnel.material.opacity = 0.15;
                 tunnel.material.transparent = true;
             } else if (this.mode === 'normal' && !isGameOver) {
                 const isBothExplored = visitedSet.has(u) && visitedSet.has(v);
-                tunnel.material.color.setHex(isBothExplored ? 0x4a6572 : 0x223344);
-                tunnel.material.emissive.setHex(isBothExplored ? 0x051520 : 0x000000);
-                tunnel.material.opacity = isBothExplored ? 0.9 : 0.3;
+                tunnel.material.color.setHex(baseColor);
+                tunnel.material.emissive.setHex(isBothExplored ? baseEmissive : 0x000000);
+                tunnel.material.opacity = isBothExplored ? 0.92 : 0.3;
                 tunnel.material.transparent = !isBothExplored;
             } else { // tutorial or game over
-                tunnel.material.color.setHex(0x3e5260);
-                tunnel.material.emissive.setHex(0x0a1420);
-                tunnel.material.opacity = 0.8;
+                tunnel.material.color.setHex(baseColor);
+                tunnel.material.emissive.setHex(baseEmissive);
+                tunnel.material.opacity = 0.85;
                 tunnel.material.transparent = false;
             }
         }

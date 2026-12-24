@@ -51,6 +51,10 @@ export class WumpusViz {
         this.markers = new MarkerManager(this.scene);
         this.difficulty = new DifficultyManager();
 
+        // Subtle festive snowfall particles (visible on Christmas theme)
+        this.snowParticles = this._createSnowParticles();
+        this.scene.add(this.snowParticles);
+
         // Auto-Zoom on move (default ON)
         this.autoZoom = true;
         this.cameraAnimation = null;
@@ -85,9 +89,29 @@ export class WumpusViz {
         this.scene.add(dirLight2);
 
         // Subtle camera light for unlit angles
-        const camLight = new THREE.PointLight(0x00f0ff, 0.5, 600);
+        const camLight = new THREE.PointLight(0xfff4dd, 0.55, 650);
         this.camera.add(camLight);
         this.scene.add(this.camera);
+    }
+
+    _createSnowParticles() {
+        const count = 220;
+        const positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+            positions[i * 3] = (Math.random() - 0.5) * 900;
+            positions[i * 3 + 1] = (Math.random() - 0.5) * 700;
+            positions[i * 3 + 2] = (Math.random() - 0.5) * 900;
+        }
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({
+            color: 0xffffff,
+            size: 3.5,
+            transparent: true,
+            opacity: 0.65,
+            depthWrite: false
+        });
+        return new THREE.Points(geom, mat);
     }
 
     _setupInteraction() {
@@ -230,6 +254,9 @@ export class WumpusViz {
     setTheme(themeKey) {
         if (!this.caveGraph) return;
         this.caveGraph.setTheme(themeKey, this.scene, this.ambientLight);
+        if (this.snowParticles) {
+            this.snowParticles.visible = (themeKey === 'christmas');
+        }
     }
 
     /**
@@ -317,6 +344,17 @@ export class WumpusViz {
         } else {
             if (this.controls) this.controls.update();
         }
+        if (this.snowParticles && this.snowParticles.visible) {
+            const pos = this.snowParticles.geometry.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                let y = pos.getY(i) - 18 * Math.min(delta, 0.1);
+                if (y < -350) y = 350;
+                pos.setY(i, y);
+            }
+            pos.needsUpdate = true;
+            this.snowParticles.rotation.y += 0.03 * Math.min(delta, 0.1);
+        }
+
         this.markers.update(time * 0.001);
 
         this.renderer.render(this.scene, this.camera);
