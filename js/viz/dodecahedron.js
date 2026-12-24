@@ -1,6 +1,29 @@
 import * as THREE from 'three';
 
 export const THEMES = {
+    christmas: {
+        id: 'christmas',
+        name: 'Christmas (Red & Green)',
+        bodyVisible: true,
+        bodyType: 'phong',
+        bodyProps: {
+            color: 0x1b6e28,
+            specular: 0xfff0cc,
+            shininess: 40,
+            flatShading: true,
+            transparent: false,
+            opacity: 1.0
+        },
+        nodeColor: 0xb71c1c,
+        tunnelColor: 0xc62828,
+        tunnelEmissive: 0x3b0a0a,
+        activeTunnelColor: 0xffd700,
+        activeTunnelEmissive: 0x554400,
+        edgeColor: 0xd4af37,
+        background: 0x0b1911,
+        ambientLight: 0xfff5e6,
+        ambientIntensity: 0.9
+    },
     solid_green: {
         id: 'solid_green',
         name: 'Classic Green (Solid)',
@@ -100,7 +123,7 @@ export const THEMES = {
  * Creates and manages the 3D cave graph (dodecahedron nodes and connecting tunnels)
  */
 export class CaveGraph {
-    constructor(scene, mapData, initialTheme = 'solid_green') {
+    constructor(scene, mapData, initialTheme = 'christmas') {
         this.scene = scene;
         this.mapData = mapData;
         this.currentThemeKey = initialTheme;
@@ -332,7 +355,7 @@ export class CaveGraph {
      * Apply a visual theme across cave body, nodes, tunnels, and atmosphere
      */
     setTheme(themeKey, scene = null, ambientLight = null) {
-        const theme = THEMES[themeKey] || THEMES.solid_green;
+        const theme = THEMES[themeKey] || THEMES.christmas;
         this.currentThemeKey = theme.id;
 
         // Update body mesh
