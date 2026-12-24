@@ -322,38 +322,38 @@ export class MarkerManager {
         );
         group.add(core);
 
-        // 2. Tight bright glowing Event Horizon halo (no Saturn ring!)
+        // 2. Tight bright glowing white-yellow-orange Event Horizon halo
         const horizonRing = new THREE.Mesh(
-            new THREE.TorusGeometry(11.5, 0.9, 10, 32),
+            new THREE.TorusGeometry(11.4, 1.0, 10, 32),
             new THREE.MeshBasicMaterial({
-                color: 0xf5d0fe,
+                color: 0xfff3c4,
                 transparent: true,
-                opacity: 0.95
+                opacity: 0.96
             })
         );
         group.add(horizonRing);
 
         const horizonGlow = new THREE.Mesh(
-            new THREE.SphereGeometry(13.8, 20, 20),
+            new THREE.SphereGeometry(13.6, 20, 20),
             new THREE.MeshBasicMaterial({
-                color: 0xa855f7,
+                color: 0xff8c1a,
                 transparent: true,
-                opacity: 0.28,
+                opacity: 0.34,
                 depthWrite: false
             })
         );
         group.add(horizonGlow);
 
-        // 3. Infalling stars / dust particles spiraling into the black hole
-        const particleCount = 48;
+        // 3. Infalling stars / dust particles spiraling all the way into the black hole
+        const particleCount = 52;
         const positions = new Float32Array(particleCount * 3);
         const particleMeta = [];
         for (let i = 0; i < particleCount; i++) {
             const angle = Math.random() * Math.PI * 2;
-            const radius = 12 + Math.random() * 19;
-            const z = (Math.random() - 0.5) * 14;
-            const speed = 4.5 + Math.random() * 5.0;
-            const swirl = 2.0 + Math.random() * 2.5;
+            const radius = 5 + Math.random() * 17;
+            const z = (Math.random() - 0.5) * 10;
+            const speed = 5.0 + Math.random() * 5.0;
+            const swirl = 2.4 + Math.random() * 2.5;
             particleMeta.push({ angle, radius, z, speed, swirl });
             positions[i * 3] = Math.cos(angle) * radius;
             positions[i * 3 + 1] = Math.sin(angle) * radius;
@@ -362,10 +362,10 @@ export class MarkerManager {
         const pGeom = new THREE.BufferGeometry();
         pGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         const pMat = new THREE.PointsMaterial({
-            color: 0xfff7ff,
-            size: 2.6,
+            color: 0xffe8a3,
+            size: 1.9,
             transparent: true,
-            opacity: 0.92,
+            opacity: 0.95,
             depthWrite: false
         });
         const particles = new THREE.Points(pGeom, pMat);
@@ -433,16 +433,15 @@ export class MarkerManager {
     }
 
     /**
-     * Align a mesh so that its 'up' or pointing vector points outward from the origin
+     * Align a mesh in parent-local space so its +Z axis points radially outward from the origin.
+     * Uses pure quaternion math instead of world-space lookAt() so icons stay upright even
+     * when worldGroup is rotated!
      */
     orientOutward(mesh, position, offsetDist = 14) {
         const normal = position.clone().normalize();
-        const posWithOffset = position.clone().add(normal.clone().multiplyScalar(offsetDist));
+        const posWithOffset = position.clone().addScaledVector(normal, offsetDist);
         mesh.position.copy(posWithOffset);
-
-        // Look away from center
-        const target = posWithOffset.clone().add(normal);
-        mesh.lookAt(target);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
     }
 
     /**
@@ -549,15 +548,15 @@ export class MarkerManager {
                 const posAttr = particles.geometry.attributes.position;
                 for (let i = 0; i < particleMeta.length; i++) {
                     const p = particleMeta[i];
-                    // Spiral inward toward event horizon (faster as it gets closer)
-                    const pull = 1 + (28 - p.radius) * 0.06;
+                    // Spiral inward all the way into the singularity (faster as it gets closer)
+                    const pull = 1 + Math.max(0, 22 - p.radius) * 0.09;
                     p.radius -= p.speed * pull * dt;
                     p.angle += p.swirl * pull * dt;
-                    p.z *= 0.94;
-                    if (p.radius <= 10.5) {
-                        p.radius = 24 + Math.random() * 9;
+                    p.z *= 0.91;
+                    if (p.radius <= 3.5) {
+                        p.radius = 16 + Math.random() * 6;
                         p.angle = Math.random() * Math.PI * 2;
-                        p.z = (Math.random() - 0.5) * 14;
+                        p.z = (Math.random() - 0.5) * 10;
                     }
                     posAttr.setXYZ(i, Math.cos(p.angle) * p.radius, Math.sin(p.angle) * p.radius, p.z);
                 }
