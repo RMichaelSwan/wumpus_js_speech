@@ -42,8 +42,9 @@ class App {
                 this.stt.toggleListening();
             },
             onSttEngineChange: (engine) => {
-                this.stt.setEngine(engine, (pct) => {
-                    this.hud.setSpeechStatus(`Downloading Whisper: ${pct}%`);
+                this.stt.setEngine(engine, (pct, file) => {
+                    const shortFile = file ? ` (${file.split('/').pop()})` : '';
+                    this.hud.setSpeechStatus(`Downloading Whisper${shortFile}: ${pct}%`, { duration: 0 });
                 });
                 const label = engine === 'web_speech' ? 'Web Speech API' : 'Local Whisper (~39MB offline model)';
                 this.terminal.print(`Speech engine set to: <b>${label}</b>`);
@@ -139,12 +140,19 @@ class App {
     changeMap(mapName) {
         if (!MAP_DATA[mapName]) return;
         this.currentMapName = mapName;
-        // Recreate visualizer graph with new map coordinates
+        // Preserve user's active visual/game preferences when switching maps
+        const prevTheme = this.viz.caveGraph ? this.viz.caveGraph.currentThemeKey : 'christmas';
+        const prevDifficulty = this.viz.difficulty ? this.viz.difficulty.getMode() : 'normal';
+        const prevAutoZoom = this.viz.autoZoom;
+
         const canvas = document.getElementById('c');
         this.viz = new WumpusViz(canvas, {
             mapData: MAP_DATA[this.currentMapName],
             onNodeSelected: (roomId) => this.handleNodeSelected(roomId)
         });
+        this.viz.setTheme(prevTheme);
+        this.viz.setDifficultyMode(prevDifficulty);
+        this.viz.setAutoZoom(prevAutoZoom);
         this.startNewGame();
     }
 
@@ -152,6 +160,7 @@ class App {
         const status = this.game.getStatus();
         this.terminal.printStatus(status);
         this.viz.updateState(status);
+        this.viz.focusOnRoom(status.hunter, false);
         this.hud.updateStats(status);
     }
 
