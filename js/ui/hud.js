@@ -11,12 +11,15 @@ export class HUD {
         this.onThemeChange = options.onThemeChange || (() => {});
         this.onAutoZoomToggle = options.onAutoZoomToggle || (() => {});
         this.onSttEngineChange = options.onSttEngineChange || (() => {});
+        this.onMicDeviceChange = options.onMicDeviceChange || (() => {});
+        this.onAutoListenToggle = options.onAutoListenToggle || (() => {});
         this.onMapChange = options.onMapChange || (() => {});
         this.onNewGame = options.onNewGame || (() => {});
         this.onToggleView = options.onToggleView || (() => {});
 
         this.currentMode = 'move'; // 'move' or 'shoot'
         this.autoZoom = true;
+        this.autoListen = false;
         this.shootTargets = [];
 
         this._render();
@@ -79,10 +82,17 @@ export class HUD {
                         <span class="mic-icon">🎙️</span>
                         <span class="mic-label" id="mic-label">Speak</span>
                     </button>
+                    <button class="btn btn-auto-listen" id="btn-auto-listen" title="Continuously listen after pressing Speak once">Auto: OFF</button>
                     <select id="hud-stt-engine" class="hud-select" title="Speech Recognition Engine">
                         <option value="web_speech" selected>Web Speech (Default)</option>
                         <option value="whisper_offline">Local Whisper (~39MB)</option>
                     </select>
+                    <select id="hud-mic-select" class="hud-select" title="Select Microphone (for Local Whisper)">
+                        <option value="">Mic: Default</option>
+                    </select>
+                </div>
+
+                <div class="hud-speech-feedback" id="hud-speech-feedback" style="display:none;">
                     <span class="hud-speech-status" id="speech-status"></span>
                 </div>
 
@@ -157,6 +167,23 @@ export class HUD {
             });
         }
 
+        const micSelect = this.container.querySelector('#hud-mic-select');
+        if (micSelect) {
+            micSelect.addEventListener('change', (e) => {
+                this.onMicDeviceChange(e.target.value);
+            });
+        }
+
+        const btnAutoListen = this.container.querySelector('#btn-auto-listen');
+        if (btnAutoListen) {
+            btnAutoListen.addEventListener('click', () => {
+                this.autoListen = !this.autoListen;
+                btnAutoListen.classList.toggle('active', this.autoListen);
+                btnAutoListen.textContent = this.autoListen ? 'Auto: ON' : 'Auto: OFF';
+                this.onAutoListenToggle(this.autoListen);
+            });
+        }
+
         diffSelect.addEventListener('change', (e) => {
             this.onDifficultyChange(e.target.value);
         });
@@ -228,12 +255,28 @@ export class HUD {
         this.container.querySelector('#pill-smell').style.display = status.nearWumpus ? 'inline-flex' : 'none';
     }
 
+    setMicrophones(devices) {
+        const micSelect = this.container.querySelector('#hud-mic-select');
+        if (!micSelect) return;
+        const currentVal = micSelect.value;
+        micSelect.innerHTML = '<option value="">Mic: Default</option>';
+        devices.forEach((d, idx) => {
+            const opt = document.createElement('option');
+            opt.value = d.deviceId;
+            opt.textContent = d.label || `Microphone ${idx + 1}`;
+            micSelect.appendChild(opt);
+        });
+        if (Array.from(micSelect.options).some(o => o.value === currentVal)) {
+            micSelect.value = currentVal;
+        }
+    }
+
     setListening(isListening) {
         const btnMic = this.container.querySelector('#btn-mic');
         const label = this.container.querySelector('#mic-label');
         if (isListening) {
             btnMic.classList.add('listening');
-            label.textContent = 'Listening...';
+            label.textContent = 'Stop';
         } else {
             btnMic.classList.remove('listening');
             label.textContent = 'Speak';
@@ -241,22 +284,27 @@ export class HUD {
     }
 
     setSpeechStatus(text, options = {}) {
+        const feedbackBox = this.container.querySelector('#hud-speech-feedback');
         const el = this.container.querySelector('#speech-status');
-        if (!el) return;
-        const duration = options.duration !== undefined ? options.duration : 4500;
+        if (!el || !feedbackBox) return;
+        const duration = options.duration !== undefined ? options.duration : (options.isError ? 9000 : 5000);
         const isError = Boolean(options.isError);
         el.textContent = text;
         el.classList.toggle('speech-error', isError);
+        feedbackBox.classList.toggle('is-error', isError);
         clearTimeout(this._statusTimer);
         if (text) {
+            feedbackBox.style.display = 'flex';
             el.style.opacity = '1';
             if (duration > 0) {
                 this._statusTimer = setTimeout(() => {
                     el.style.opacity = '0';
+                    feedbackBox.style.display = 'none';
                 }, duration);
             }
         } else {
             el.style.opacity = '0';
+            feedbackBox.style.display = 'none';
         }
     }
 }

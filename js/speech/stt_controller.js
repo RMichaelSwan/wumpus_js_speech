@@ -1,5 +1,6 @@
 /**
- * STT Controller managing Web Speech API and Local Whisper-tiny ES Module Web Worker
+ * STT Controller managing Web Speech API and Local Whisper-tiny ES Module Web Worker,
+ * with microphone selection, silence-based auto-finish (VAD), and continuous auto-listen mode.
  */
 export class STTController {
     constructor(options = {}) {
@@ -7,12 +8,29 @@ export class STTController {
         this.onStatus = options.onStatus || (() => {});
         this.onListeningChange = options.onListeningChange || (() => {});
         this.onError = options.onError || (() => {});
+        this.onDevicesChanged = options.onDevicesChanged || (() => {});
 
         this.engine = 'web_speech'; // 'web_speech' or 'whisper_offline'
         this.isListening = false;
         this.isSupported = false;
         this._gotResult = false;
         this._onProgress = null;
+
+        // Microphone selection
+        this.selectedDeviceId = '';
+
+        // Continuous auto-listen mode
+        this.autoListen = false;
+        this._autoListenActive = false; // true after user pressed Speak once while autoListen is ON
+        this._restartTimer = null;
+
+        // VAD / silence auto-finish settings (for Local Whisper)
+        this.vadSilenceMs = 1800;      // stop after 1.8s of silence once speech was detected
+        this.vadMaxInitialMs = 7000;   // stop after 7s if no speech starts at all
+        this.vadThreshold = 0.015;     // RMS energy threshold for speech activity
+        this._speechDetected = false;
+        this._lastSpeechTime = 0;
+        this._recordStartTime = 0;
 
         // Native Web Speech
         this.recognition = null;
@@ -27,6 +45,58 @@ export class STTController {
         this.audioProcessor = null;
         this.audioChunks = [];
         this._recordingSampleRate = 16000;
+
+        // Refresh device list if supported
+        if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+            navigator.mediaDevices.addEventListener('devicechange', () => {
+                this.listMicrophones();
+            });
+        }
+    }
+
+    async listMicrophones() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+            return [];
+        }
+        try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const mics = devices.filter(d => d.kind === 'audioinput');
+            this.onDevicesChanged(mics);
+            return mics;
+        } catch (err) {
+            return [];
+        }
+    }
+
+    setMicrophone(deviceId) {
+        this.selectedDeviceId = deviceId || '';
+        if (this.engine === 'web_speech') {
+            this.onStatus('Mic saved (used by Local Whisper; Web Speech uses your browser default mic).');
+        } else {
+            this.onStatus(this.selectedDeviceId ? 'Microphone updated.' : 'Using default microphone.');
+        }
+    }
+
+    setAutoListen(enabled) {
+        this.autoListen = Boolean(enabled);
+        if (!this.autoListen) {
+            this._autoListenActive = false;
+            clearTimeout(this._restartTimer);
+            this._restartTimer = null;
+            this.onStatus('Auto-listen OFF.');
+        } else {
+            this.onStatus('Auto-listen ON — press Speak once to start continuous listening.');
+        }
+    }
+
+    _scheduleAutoRestart(delayMs = 700) {
+        if (!this.autoListen || !this._autoListenActive) return;
+        clearTimeout(this._restartTimer);
+        this._restartTimer = setTimeout(() => {
+            if (this.autoListen && this._autoListenActive && !this.isListening) {
+                this.startListening(true);
+            }
+        }, delayMs);
     }
 
     _setupWebSpeech() {
@@ -45,7 +115,7 @@ export class STTController {
             this.isListening = true;
             this._gotResult = false;
             this.onListeningChange(true);
-            this.onStatus('Listening (Web Speech)...');
+            this.onStatus(this._autoListenActive ? 'Listening continuously (Web Speech)...' : 'Listening (Web Speech)...');
         };
 
         this.recognition.onresult = (e) => {
@@ -69,16 +139,26 @@ export class STTController {
                 'network': 'Web Speech API requires internet (network error). Try switching to Local Whisper.'
             };
             const friendly = messages[e.error] || `Speech error: ${e.error}`;
+
+            // Stop auto-listen on fatal permission/device/network errors
+            if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(e.error)) {
+                this._autoListenActive = false;
+            }
             this.onError(friendly);
+
+            if (e.error === 'no-speech') {
+                this._scheduleAutoRestart(500);
+            }
         };
 
         this.recognition.onend = () => {
             const wasListening = this.isListening;
             this.isListening = false;
             this.onListeningChange(false);
-            if (wasListening && !this._gotResult) {
+            if (wasListening && !this._gotResult && !this._autoListenActive) {
                 this.onStatus('Listening ended (nothing heard).');
             }
+            this._scheduleAutoRestart(600);
         };
 
         this.isSupported = true;
@@ -107,6 +187,7 @@ export class STTController {
             this.worker.onerror = (err) => {
                 this.workerLoading = false;
                 this.isListening = false;
+                this._autoListenActive = false;
                 this.onListeningChange(false);
                 const msg = err && err.message ? err.message : 'Worker failed to load.';
                 this.onError(`Whisper Worker load error: ${msg}`);
@@ -125,17 +206,19 @@ export class STTController {
                     this.workerLoading = false;
                     this.workerReady = true;
                     this.engine = 'whisper_offline';
-                    this.onStatus('Local Whisper Ready (Click Speak to record, again to stop)');
+                    this.onStatus('Local Whisper Ready — click Speak to talk (auto-stops on pause).');
                 } else if (type === 'result') {
                     this.isListening = false;
                     this.onListeningChange(false);
                     const cleaned = (text || '').trim().replace(/[.?!]+$/g, '').trim();
                     this.onResult(cleaned);
+                    this._scheduleAutoRestart(700);
                 } else if (type === 'error') {
                     this.workerLoading = false;
                     this.onError(`Whisper error: ${error}`);
                     this.isListening = false;
                     this.onListeningChange(false);
+                    this._scheduleAutoRestart(1200);
                 }
             };
         }
@@ -145,8 +228,8 @@ export class STTController {
     }
 
     setEngine(engine, onProgress) {
-        if (this.isListening) {
-            this.stopListening();
+        if (this.isListening || this._autoListenActive) {
+            this.stopListening(true);
         }
         this.engine = engine;
         if (engine === 'whisper_offline') {
@@ -163,14 +246,20 @@ export class STTController {
     }
 
     async toggleListening() {
-        if (this.isListening) {
-            this.stopListening();
+        if (this.isListening || this._autoListenActive) {
+            this.stopListening(true);
         } else {
-            await this.startListening();
+            if (this.autoListen) {
+                this._autoListenActive = true;
+            }
+            await this.startListening(false);
         }
     }
 
-    async startListening() {
+    async startListening(isAutoRestart = false) {
+        if (!isAutoRestart && this.autoListen) {
+            this._autoListenActive = true;
+        }
         if (this.engine === 'web_speech') {
             if (this.recognition) {
                 try {
@@ -179,7 +268,8 @@ export class STTController {
                     this.onError(`Could not start Web Speech: ${err.message || err}`);
                 }
             } else {
-                this.onError('Web Speech API is not supported in this browser. Switch the speech dropdown to "Local Whisper (~39MB)" or type commands.');
+                this._autoListenActive = false;
+                this.onError('Web Speech API is not supported in this browser. Switch to "Local Whisper (~39MB)" or type commands.');
             }
         } else if (this.engine === 'whisper_offline') {
             if (!this.workerReady) {
@@ -191,7 +281,12 @@ export class STTController {
         }
     }
 
-    stopListening() {
+    stopListening(cancelAuto = false) {
+        if (cancelAuto) {
+            this._autoListenActive = false;
+            clearTimeout(this._restartTimer);
+            this._restartTimer = null;
+        }
         if (this.engine === 'web_speech' && this.recognition) {
             try {
                 this.recognition.stop();
@@ -201,24 +296,31 @@ export class STTController {
             this.isListening = false;
             this.onListeningChange(false);
         } else if (this.engine === 'whisper_offline') {
-            this._stopWhisperRecording();
+            this._stopWhisperRecording(cancelAuto);
         }
     }
 
     async _startWhisperRecording() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            this._autoListenActive = false;
             this.onError('Microphone API unavailable (requires HTTPS or localhost).');
             return;
         }
 
         try {
-            this.mediaStream = await navigator.mediaDevices.getUserMedia({
-                audio: {
-                    channelCount: 1,
-                    echoCancellation: true,
-                    noiseSuppression: true
-                }
-            });
+            const audioConstraints = {
+                channelCount: 1,
+                echoCancellation: true,
+                noiseSuppression: true
+            };
+            if (this.selectedDeviceId) {
+                audioConstraints.deviceId = { exact: this.selectedDeviceId };
+            }
+
+            this.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+
+            // Refresh device list now that mic permission is granted so human-readable labels appear
+            this.listMicrophones();
 
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             this.audioContext = new AudioCtx();
@@ -229,12 +331,38 @@ export class STTController {
 
             const source = this.audioContext.createMediaStreamSource(this.mediaStream);
             this.audioChunks = [];
+            this._speechDetected = false;
+            this._recordStartTime = performance.now();
+            this._lastSpeechTime = this._recordStartTime;
 
             this.audioProcessor = this.audioContext.createScriptProcessor(4096, 1, 1);
             this.audioProcessor.onaudioprocess = (e) => {
-                if (this.isListening) {
-                    const channelData = e.inputBuffer.getChannelData(0);
-                    this.audioChunks.push(new Float32Array(channelData));
+                if (!this.isListening) return;
+                const channelData = e.inputBuffer.getChannelData(0);
+                this.audioChunks.push(new Float32Array(channelData));
+
+                // Lightweight energy-based VAD to auto-finish after talking pauses
+                let sumSq = 0;
+                for (let i = 0; i < channelData.length; i++) {
+                    sumSq += channelData[i] * channelData[i];
+                }
+                const rms = Math.sqrt(sumSq / channelData.length);
+                const now = performance.now();
+
+                if (rms >= this.vadThreshold) {
+                    if (!this._speechDetected) {
+                        this._speechDetected = true;
+                        this.onStatus('Hearing speech... (stops automatically on pause)');
+                    }
+                    this._lastSpeechTime = now;
+                } else if (this._speechDetected && (now - this._lastSpeechTime) >= this.vadSilenceMs) {
+                    // Finished talking -> auto-stop and transcribe
+                    this._stopWhisperRecording(false);
+                } else if (!this._speechDetected && (now - this._recordStartTime) >= this.vadMaxInitialMs) {
+                    // No speech heard at all
+                    this._stopWhisperRecording(true);
+                    this.onError('No speech detected — try speaking closer to the mic or picking another microphone.');
+                    this._scheduleAutoRestart(700);
                 }
             };
 
@@ -243,15 +371,18 @@ export class STTController {
 
             this.isListening = true;
             this.onListeningChange(true);
-            this.onStatus('Recording (Whisper)... click Stop/Speak when done.');
+            this.onStatus(this._autoListenActive
+                ? 'Listening continuously (Whisper)...'
+                : 'Listening (Whisper)... stops on pause or click Stop.');
         } catch (err) {
             this.isListening = false;
+            this._autoListenActive = false;
             this.onListeningChange(false);
             this.onError(`Microphone access error: ${err.message || err}`);
         }
     }
 
-    _stopWhisperRecording() {
+    _stopWhisperRecording(discard = false) {
         if (!this.isListening) return;
         this.isListening = false;
         this.onListeningChange(false);
@@ -269,6 +400,11 @@ export class STTController {
             this.audioContext = null;
         }
 
+        if (discard) {
+            this.audioChunks = [];
+            return;
+        }
+
         // Concatenate audio buffers
         let totalLength = 0;
         for (const chunk of this.audioChunks) {
@@ -277,6 +413,7 @@ export class STTController {
 
         if (totalLength === 0) {
             this.onError('No audio captured — check your microphone.');
+            this._scheduleAutoRestart(900);
             return;
         }
 
@@ -289,8 +426,9 @@ export class STTController {
         this.audioChunks = [];
 
         const durationSec = mergedAudio.length / this._recordingSampleRate;
-        if (durationSec < 0.2) {
-            this.onError('Recording too short — click Speak, say a command, then click again.');
+        if (durationSec < 0.25) {
+            this.onError('Recording too short — speak a command after clicking Speak.');
+            this._scheduleAutoRestart(900);
             return;
         }
 

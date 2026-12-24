@@ -49,6 +49,13 @@ class App {
                 const label = engine === 'web_speech' ? 'Web Speech API' : 'Local Whisper (~39MB offline model)';
                 this.terminal.print(`Speech engine set to: <b>${label}</b>`);
             },
+            onMicDeviceChange: (deviceId) => {
+                this.stt.setMicrophone(deviceId);
+            },
+            onAutoListenToggle: (enabled) => {
+                this.stt.setAutoListen(enabled);
+                this.terminal.print(`Auto-listen mode: <b>${enabled ? 'ON' : 'OFF'}</b>`);
+            },
             onDifficultyChange: (mode) => {
                 this.viz.setDifficultyMode(mode);
                 this.viz.updateState(this.game.getStatus());
@@ -93,10 +100,16 @@ class App {
                 this.hud.setListening(isListening);
             },
             onError: (err) => {
-                this.hud.setSpeechStatus(err, { isError: true, duration: 8000 });
+                this.hud.setSpeechStatus(err, { isError: true, duration: 9000 });
                 this.terminal.print(`🎤 ${err}`, 'warning-line');
+            },
+            onDevicesChanged: (devices) => {
+                this.hud.setMicrophones(devices);
             }
         });
+
+        // Populate available microphones
+        this.stt.listMicrophones();
 
         this._setupMobileCloseButton();
         this._startInitialGame();
