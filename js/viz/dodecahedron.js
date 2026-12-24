@@ -415,8 +415,28 @@ export class CaveGraph {
 
             // Billboard sprite for room number & clues
             const sprite = this._createRoomSprite(id);
-            // Keep number badge tucked tightly on the node surface so 3D entity icons stand clearly in front
-            const normal = pos.clone().normalize();
+            // Compute true surface normal:
+            // On the twisted Mobius strip, the ribbon surface normal rotates with u/2
+            // (so pos.normalize() would point sideways/into the ribbon!).
+            let normal;
+            if (this.mapData.name === 'mobius') {
+                const R_mob = 130;
+                const uIdx = (id - 1) % 10;
+                const uAng = (2 * Math.PI * uIdx) / 10;
+                const vVal = id <= 10 ? -42 : 42;
+                const cu = Math.cos(uAng), su = Math.sin(uAng);
+                const ch = Math.cos(uAng / 2), sh = Math.sin(uAng / 2);
+                const rTerm = R_mob + vVal * ch;
+                const dPdu = new THREE.Vector3(
+                    -0.5 * vVal * sh * cu - rTerm * su,
+                    0.5 * vVal * ch,
+                    -0.5 * vVal * sh * su + rTerm * cu
+                );
+                const dPdv = new THREE.Vector3(ch * cu, sh, ch * su);
+                normal = new THREE.Vector3().crossVectors(dPdu, dPdv).normalize();
+            } else {
+                normal = pos.clone().normalize();
+            }
             sprite.position.copy(normal.clone().multiplyScalar(11.5));
             sprite.scale.set(22, 22, 1);
             sprite.renderOrder = 1;

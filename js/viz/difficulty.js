@@ -39,34 +39,34 @@ export class DifficultyManager {
         const isGameOver = gameStatus !== 'PLAYING';
         const isWon = gameStatus === 'WON';
 
-        // 1. Position Markers slightly further outward so 3D icons sit clearly above node badges
+        // 1. Position Markers slightly further outward along each node's true surface normal
         if (hunter && caveGraph.nodeMeshes.has(hunter)) {
-            const hPos = caveGraph.nodeMeshes.get(hunter).position;
+            const hNode = caveGraph.nodeMeshes.get(hunter);
             if (!markerManager.activeMoveAnimation) {
-                markerManager.orientOutward(markerManager.playerMesh, hPos, 17);
+                markerManager.orientOutward(markerManager.playerMesh, hNode.position, 17, hNode.normal);
             }
             markerManager.playerMesh.visible = true;
         }
 
         // Position Wumpus
         if (wumpus && caveGraph.nodeMeshes.has(wumpus)) {
-            const wPos = caveGraph.nodeMeshes.get(wumpus).position;
-            markerManager.orientOutward(markerManager.wumpusMesh, wPos, 24);
+            const wNode = caveGraph.nodeMeshes.get(wumpus);
+            markerManager.orientOutward(markerManager.wumpusMesh, wNode.position, 24, wNode.normal);
         }
 
         // Position Pits
         pits.forEach((pitRoom, idx) => {
             if (markerManager.pitMeshes[idx] && caveGraph.nodeMeshes.has(pitRoom)) {
-                const pPos = caveGraph.nodeMeshes.get(pitRoom).position;
-                markerManager.orientOutward(markerManager.pitMeshes[idx], pPos, 16);
+                const pNode = caveGraph.nodeMeshes.get(pitRoom);
+                markerManager.orientOutward(markerManager.pitMeshes[idx], pNode.position, 16, pNode.normal);
             }
         });
 
         // Position Bats
         bats.forEach((batRoom, idx) => {
             if (markerManager.batMeshes[idx] && caveGraph.nodeMeshes.has(batRoom)) {
-                const bPos = caveGraph.nodeMeshes.get(batRoom).position;
-                markerManager.orientOutward(markerManager.batMeshes[idx], bPos, 21);
+                const bNode = caveGraph.nodeMeshes.get(batRoom);
+                markerManager.orientOutward(markerManager.batMeshes[idx], bNode.position, 21, bNode.normal);
             }
         });
 

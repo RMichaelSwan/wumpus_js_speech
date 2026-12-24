@@ -536,12 +536,14 @@ export class MarkerManager {
     }
 
     /**
-     * Align a mesh in parent-local space so its +Z axis points radially outward from the origin.
+     * Align a mesh in parent-local space so its +Z axis points along the surface normal.
      * Uses pure quaternion math instead of world-space lookAt() so icons stay upright even
      * when worldGroup is rotated!
      */
-    orientOutward(mesh, position, offsetDist = 14) {
-        const normal = position.clone().normalize();
+    orientOutward(mesh, position, offsetDist = 14, customNormal = null) {
+        const normal = customNormal
+            ? customNormal.clone().normalize()
+            : position.clone().normalize();
         const posWithOffset = position.clone().addScaledVector(normal, offsetDist);
         mesh.position.copy(posWithOffset);
         mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
