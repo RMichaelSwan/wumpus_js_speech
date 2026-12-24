@@ -10,6 +10,7 @@ body {
     background-color: #0b0f14;
     color: #e0e6ed;
     height: 100vh;
+    height: 100dvh;
     width: 100vw;
     overflow: hidden;
 }
@@ -18,6 +19,7 @@ body {
     display: flex;
     flex-direction: row;
     height: 100vh;
+    height: 100dvh;
     width: 100vw;
     position: relative;
     overflow: hidden;
@@ -286,7 +288,10 @@ canvas#c {
 
 .hud-settings {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
+    max-width: 100%;
+    min-width: 0;
 }
 
 .hud-select {
@@ -299,6 +304,7 @@ canvas#c {
     font-weight: 600;
     outline: none;
     cursor: pointer;
+    max-width: 100%;
 }
 
 /* Shoot Path Bar */
@@ -449,6 +455,7 @@ canvas#c {
 }
 
 .btn-view-toggle {
+    display: none; /* Shown on mobile where only one view fits */
     background: #0284c7;
     color: #ffffff;
 }
@@ -466,23 +473,39 @@ canvas#c {
         flex-direction: column;
     }
 
-    /* 3D Visualizer takes full viewport */
+    /* 3D Visualizer takes full dynamic viewport (avoids mobile browser toolbar clipping) */
     .viz-panel {
         width: 100vw;
         height: 100vh;
+        height: 100dvh;
         flex-basis: 100%;
     }
 
-    /* Terminal slides in as full-screen or drawer */
+    .hud-overlay {
+        padding:
+            max(8px, env(safe-area-inset-top))
+            max(8px, env(safe-area-inset-right))
+            max(8px, env(safe-area-inset-bottom))
+            max(8px, env(safe-area-inset-left));
+        gap: 6px;
+    }
+
+    /* Terminal slides in as full-screen drawer */
     .text-panel {
-        position: absolute;
+        position: fixed;
         top: 0;
         left: 0;
         width: 100vw;
         height: 100vh;
+        height: 100dvh;
+        min-width: 0;
         flex-basis: 100%;
+        border-right: none;
         transform: translateY(100%);
         box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.7);
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+        z-index: 30;
     }
 
     .text-panel.open {
@@ -490,11 +513,56 @@ canvas#c {
     }
 
     .terminal-close-btn {
-        display: block;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        background: #0284c7;
+        color: #ffffff;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 6px 12px;
     }
 
     .hud-top-bar {
+        padding: 6px 8px;
+        gap: 6px;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .hud-stats {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 4px;
+    }
+
+    .hud-sensory-badges {
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .hud-settings {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+        width: 100%;
+    }
+
+    .hud-select,
+    .btn-zoom {
+        width: 100%;
+        min-width: 0;
+        font-size: 11px;
+        padding: 6px 6px;
+    }
+
+    .hud-shoot-bar {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: center;
         padding: 6px 10px;
+        gap: 6px;
     }
 
     .hud-badge {
@@ -503,12 +571,47 @@ canvas#c {
     }
 
     .hud-bottom-bar {
-        padding: 8px 12px;
+        padding: 8px;
         gap: 6px;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .hud-actions,
+    .hud-speech,
+    .hud-system {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .hud-actions .btn,
+    .hud-system .btn {
+        flex: 1 1 0;
+        justify-content: center;
+    }
+
+    .hud-speech .btn-mic {
+        flex: 0 0 auto;
+    }
+
+    .hud-speech .hud-select {
+        flex: 1 1 120px;
+    }
+
+    .hud-speech-status {
+        flex: 1 1 100%;
+        max-width: 100%;
+        text-align: center;
+    }
+
+    .btn-view-toggle {
+        display: inline-flex;
     }
 
     .btn {
         padding: 8px 10px;
         font-size: 12px;
+        white-space: nowrap;
     }
 }
