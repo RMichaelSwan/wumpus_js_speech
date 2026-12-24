@@ -179,13 +179,13 @@ export class DifficultyManager {
             if (isActiveExit) {
                 tunnel.material.color.setHex(activeColor);
                 tunnel.material.emissive.setHex(activeEmissive);
-                if (arrowMesh) arrowMesh.material.color.setHex(activeColor);
+                if (arrowMesh) arrowMesh.material.color.setHex(0xffffff); // high contrast tip on active road
                 setTunnelAlpha(1.0, false);
             } else if (isViewOnlyWindow) {
                 // Distinct cool translucent "window" tint showing view-only (no travel)
                 tunnel.material.color.setHex(0x7dd3fc);
                 tunnel.material.emissive.setHex(0x0c4a6e);
-                if (arrowMesh) arrowMesh.material.color.setHex(0x7dd3fc);
+                if (arrowMesh) arrowMesh.material.color.setHex(0x38bdf8); // vivid cyan tip
                 setTunnelAlpha(0.45, true);
             } else if (this.mode === 'hardest' && !isGameOver) {
                 tunnel.material.color.setHex(baseColor);
