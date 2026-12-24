@@ -15,7 +15,7 @@ export class WumpusViz {
         this.scene.background = new THREE.Color(0x0e141b);
 
         this.camera = new THREE.PerspectiveCamera(60, 1, 1, 2000);
-        this.camera.position.set(0, 50, 420);
+        this.camera.position.set(0, 60, 460);
 
         this.isSupported = true;
         try {
@@ -240,7 +240,7 @@ export class WumpusViz {
 
         const node = this.caveGraph.nodeMeshes.get(roomId);
         const normal = node.position.clone().normalize();
-        const targetRadius = 300; // closer zoom on the room (default is ~420)
+        const targetRadius = 385; // gentle zoom with breathing room around the map
         const targetPos = normal.multiplyScalar(targetRadius);
 
         if (!smooth) {
