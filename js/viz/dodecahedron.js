@@ -407,7 +407,7 @@ export class CaveGraph {
                     const vPos = this.nodeMeshes.get(v).position;
                     const reverseExists = Boolean(rooms[v] && rooms[v].outs.includes(u));
                     const oneWay = !reverseExists;
-                    const { mesh: tunnel, arrowMesh } = this._createTunnel(uPos, vPos, oneWay);
+                    const { mesh: tunnel, arrowMesh } = this._createTunnel(uPos, vPos, oneWay, u, v);
                     tunnel.userData = { u, v, key: edgeKey, oneWay, arrowMesh };
                     this.graphGroup.add(tunnel);
                     if (arrowMesh) this.graphGroup.add(arrowMesh);
@@ -418,16 +418,28 @@ export class CaveGraph {
         }
     }
 
-    _createTunnel(p1, p2, oneWay = false) {
+    _createTunnel(p1, p2, oneWay = false, u = 0, v = 0) {
         const distance = p1.distanceTo(p2);
         const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
         const mapName = this.mapData.name;
         const control = mid.clone();
 
         if (mapName === 'risk') {
-            // Arch long chords cleanly OUTSIDE the convex hull, with staggered heights so crossings bridge over each other
-            const baseR = 143;
-            const extraArch = Math.max(0, (distance - 90) * 0.34);
+            // Arch long chords cleanly OUTSIDE the convex hull.
+            // Use explicit bridge stagger on crossing pairs (e.g. 17-19 over 18-20, 3-9 high)
+            // so crossing paths have unmistakable 3D overpass clearance instead of intersecting.
+            const key = u < v ? `${u}-${v}` : `${v}-${u}`;
+            const baseR = 144;
+            let extraArch = Math.max(0, (distance - 85) * 0.32);
+            if (key === '17-19') {
+                extraArch += 36; // bridge clearly OVER 18-20
+            } else if (key === '18-20') {
+                extraArch = Math.max(4, extraArch - 6); // stay cleanly under 17-19
+            } else if (key === '3-9') {
+                extraArch += 28; // clear overpass across middle
+            } else if (key === '8-16') {
+                extraArch += 12;
+            }
             const targetR = baseR + extraArch;
             if (control.lengthSq() < 1e-4) {
                 control.set(0, targetR, 0);
@@ -480,20 +492,22 @@ export class CaveGraph {
         mesh.renderOrder = 2;
 
         // Directional cone arrow for one-way tunnels / windows
+        // Wide collar + sharp forward tip shifted slightly outward so the tip is always clearly visible
         let arrowMesh = null;
         if (oneWay) {
-            const arrowGeom = new THREE.ConeGeometry(6.2, 14, 8);
+            const arrowGeom = new THREE.ConeGeometry(8.5, 19, 10);
             const arrowMat = new THREE.MeshBasicMaterial({
                 color: 0xffffff,
                 transparent: true,
-                opacity: 0.9
+                opacity: 0.95
             });
             arrowMesh = new THREE.Mesh(arrowGeom, arrowMat);
             const pt = curve ? curve.getPointAt(0.55) : mid.clone();
             const tangent = curve
                 ? curve.getTangentAt(0.55).normalize()
                 : new THREE.Vector3().subVectors(p2, p1).normalize();
-            arrowMesh.position.copy(pt);
+            // Advance along tangent so the sharp tip projects prominently out from the tube
+            arrowMesh.position.copy(pt).addScaledVector(tangent, 3);
             arrowMesh.setRotationFromQuaternion(
                 new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent)
             );
