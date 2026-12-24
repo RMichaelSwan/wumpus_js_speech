@@ -1,19 +1,31 @@
+export const VOLUME_LEVELS = {
+    high: 1.0,
+    med: 0.5,
+    low: 0.2,
+    mute: 0.0
+};
+
 /**
  * Retro 8-bit Web Audio API sound effects synthesizer (100% offline, zero asset files)
  */
 export class SoundFX {
     constructor() {
+        this.volumeLevel = 'med'; // 'high', 'med', 'low', 'mute'
         this.enabled = true;
         this.ctx = null;
+        this.masterGain = null;
         this._noiseBuffer = null;
     }
 
     _ensureContext() {
-        if (!this.enabled) return null;
+        if (!this.enabled || this.volumeLevel === 'mute') return null;
         if (!this.ctx) {
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (!AudioCtx) return null;
             this.ctx = new AudioCtx();
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = VOLUME_LEVELS[this.volumeLevel];
+            this.masterGain.connect(this.ctx.destination);
         }
         if (this.ctx.state === 'suspended') {
             this.ctx.resume().catch(() => {});
@@ -33,8 +45,21 @@ export class SoundFX {
         return this.ctx;
     }
 
+    setVolumeLevel(level) {
+        if (VOLUME_LEVELS[level] === undefined) return;
+        this.volumeLevel = level;
+        this.enabled = level !== 'mute';
+        if (this.masterGain && this.ctx) {
+            this.masterGain.gain.setValueAtTime(VOLUME_LEVELS[level], this.ctx.currentTime);
+        }
+    }
+
     setEnabled(enabled) {
-        this.enabled = Boolean(enabled);
+        this.setVolumeLevel(enabled ? (this.volumeLevel === 'mute' ? 'med' : this.volumeLevel) : 'mute');
+    }
+
+    _out() {
+        return this.masterGain || this.ctx.destination;
     }
 
     /**
@@ -63,7 +88,7 @@ export class SoundFX {
 
             src.connect(filter);
             filter.connect(gain);
-            gain.connect(ctx.destination);
+            gain.connect(this._out());
 
             src.start(t, Math.random() * 0.5, 0.08);
         });
@@ -88,7 +113,7 @@ export class SoundFX {
         pluckGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
 
         osc.connect(pluckGain);
-        pluckGain.connect(ctx.destination);
+        pluckGain.connect(this._out());
         osc.start(now);
         osc.stop(now + 0.13);
 
@@ -109,7 +134,7 @@ export class SoundFX {
 
         noise.connect(filter);
         filter.connect(swishGain);
-        swishGain.connect(ctx.destination);
+        swishGain.connect(this._out());
         noise.start(now + 0.02, 0, 0.45);
     }
 
@@ -137,7 +162,7 @@ export class SoundFX {
             gain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
 
             osc.connect(gain);
-            gain.connect(ctx.destination);
+            gain.connect(this._out());
             osc.start(t);
             osc.stop(t + 0.07);
 
@@ -154,7 +179,7 @@ export class SoundFX {
 
             flap.connect(filter);
             filter.connect(fGain);
-            fGain.connect(ctx.destination);
+            fGain.connect(this._out());
             flap.start(t, Math.random() * 0.4, 0.09);
         }
     }
@@ -178,7 +203,7 @@ export class SoundFX {
         gain.gain.exponentialRampToValueAtTime(0.001, now + 1.08);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._out());
         osc.start(now);
         osc.stop(now + 1.1);
 
@@ -194,7 +219,7 @@ export class SoundFX {
         tGain.gain.exponentialRampToValueAtTime(0.001, thudT + 0.18);
 
         thud.connect(tGain);
-        tGain.connect(ctx.destination);
+        tGain.connect(this._out());
         thud.start(thudT);
         thud.stop(thudT + 0.2);
     }
@@ -233,7 +258,7 @@ export class SoundFX {
 
         osc.connect(filter);
         filter.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this._out());
 
         // Noise layer for teeth/breath grit
         const noise = ctx.createBufferSource();
@@ -249,7 +274,7 @@ export class SoundFX {
 
         noise.connect(nFilter);
         nFilter.connect(nGain);
-        nGain.connect(ctx.destination);
+        nGain.connect(this._out());
 
         osc.start(startTime);
         lfo.start(startTime);
@@ -284,7 +309,7 @@ export class SoundFX {
         sGain.gain.exponentialRampToValueAtTime(0.001, screamT + 0.6);
 
         osc.connect(sGain);
-        sGain.connect(ctx.destination);
+        sGain.connect(this._out());
         osc.start(screamT);
         osc.stop(screamT + 0.62);
     }

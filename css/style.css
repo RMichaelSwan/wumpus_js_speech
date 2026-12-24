@@ -493,15 +493,9 @@ canvas#c {
     color: #ffffff;
 }
 
-.btn-sound {
-    background: #182433;
-    color: #94a3b8;
-    border: 1px solid #2a3c50;
-}
-
-.btn-sound.active {
-    background: #0f766e;
-    color: #ffffff;
+.hud-volume-select {
+    background: #0f292e;
+    color: #e0f7fa;
     border-color: #14b8a6;
 }
 
@@ -631,7 +625,8 @@ canvas#c {
     }
 
     .hud-actions .btn,
-    .hud-system .btn {
+    .hud-system .btn,
+    .hud-system .hud-select {
         flex: 1 1 0;
         justify-content: center;
     }

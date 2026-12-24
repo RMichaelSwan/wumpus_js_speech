@@ -80,8 +80,8 @@ class App {
             onToggleView: () => {
                 this.toggleMobileView();
             },
-            onSoundToggle: (enabled) => {
-                this.sfx.setEnabled(enabled);
+            onVolumeChange: (level) => {
+                this.sfx.setVolumeLevel(level);
             }
         });
 
