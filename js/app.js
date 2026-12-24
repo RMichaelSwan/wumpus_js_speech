@@ -75,9 +75,15 @@ class App {
         // STT Setup
         this.stt = new STTController({
             onResult: (text) => {
-                this.hud.setSpeechStatus(`Heard: "${text}"`);
-                this.terminal.print(`🎤 "${text}"`, 'user-command');
-                this.handleCommand(text);
+                const cleaned = (text || '').trim();
+                if (!cleaned) {
+                    this.hud.setSpeechStatus('Heard nothing — please try speaking clearly.', { isError: true, duration: 5000 });
+                    this.terminal.print('🎤 (Heard empty audio — please try again.)', 'warning-line');
+                    return;
+                }
+                this.hud.setSpeechStatus(`Heard: "${cleaned}"`, { duration: 5000 });
+                this.terminal.print(`🎤 "${cleaned}"`, 'user-command');
+                this.handleCommand(cleaned, { fromSpeech: true });
             },
             onStatus: (msg) => {
                 this.hud.setSpeechStatus(msg);
@@ -86,7 +92,8 @@ class App {
                 this.hud.setListening(isListening);
             },
             onError: (err) => {
-                this.hud.setSpeechStatus(`Mic error: ${err}`);
+                this.hud.setSpeechStatus(err, { isError: true, duration: 8000 });
+                this.terminal.print(`🎤 ${err}`, 'warning-line');
             }
         });
 
@@ -163,9 +170,16 @@ class App {
         }
     }
 
-    handleCommand(rawText) {
+    handleCommand(rawText, options = {}) {
+        const fromSpeech = Boolean(options.fromSpeech);
         const cmd = CommandParser.parse(rawText, this.context);
-        if (!cmd) return;
+        if (!cmd) {
+            if (fromSpeech) {
+                this.hud.setSpeechStatus(`Didn't understand: "${rawText}"`, { isError: true, duration: 6000 });
+                this.terminal.print(`❓ Didn't understand speech: "${rawText}". Try "move 14", "shoot 5, 6", or "help".`, 'warning-line');
+            }
+            return;
+        }
 
         if (cmd.type === 'SELECT_MOVE') {
             this.hud.setMode('move');
@@ -184,7 +198,12 @@ class App {
         } else if (cmd.type === 'RESTART') {
             this.startNewGame();
         } else {
-            this.terminal.print(`Command not recognized: "${rawText}". Type 'help' for instructions.`);
+            if (fromSpeech) {
+                this.hud.setSpeechStatus(`Didn't understand: "${rawText}" — try "move <room>" or "shoot <rooms>"`, { isError: true, duration: 6500 });
+                this.terminal.print(`❓ Didn't understand speech: "${rawText}". Try saying "move 14", "shoot 5, 6", or "help".`, 'warning-line');
+            } else {
+                this.terminal.print(`Command not recognized: "${rawText}". Type 'help' for instructions.`);
+            }
         }
     }
 

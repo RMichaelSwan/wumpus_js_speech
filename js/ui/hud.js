@@ -240,15 +240,23 @@ export class HUD {
         }
     }
 
-    setSpeechStatus(text) {
+    setSpeechStatus(text, options = {}) {
         const el = this.container.querySelector('#speech-status');
+        if (!el) return;
+        const duration = options.duration !== undefined ? options.duration : 4500;
+        const isError = Boolean(options.isError);
         el.textContent = text;
+        el.classList.toggle('speech-error', isError);
+        clearTimeout(this._statusTimer);
         if (text) {
             el.style.opacity = '1';
-            clearTimeout(this._statusTimer);
-            this._statusTimer = setTimeout(() => {
-                el.style.opacity = '0';
-            }, 3500);
+            if (duration > 0) {
+                this._statusTimer = setTimeout(() => {
+                    el.style.opacity = '0';
+                }, duration);
+            }
+        } else {
+            el.style.opacity = '0';
         }
     }
 }

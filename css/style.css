@@ -439,6 +439,13 @@ canvas#c {
     color: #00f0ff;
     font-style: italic;
     transition: opacity 0.3s;
+    max-width: 260px;
+}
+
+.hud-speech-status.speech-error {
+    color: #ff8a80;
+    font-weight: 600;
+    font-style: normal;
 }
 
 .btn-view-toggle {
