@@ -319,23 +319,63 @@ export class SoundFX {
         this._playRoarTone(now, 210, 62, 0.92, 34);
         this._playRoarTone(now + 0.14, 155, 48, 0.85, 24);
 
-        // 2. "AIEEE!"
-        const screamT = now + 0.82;
-        const osc = ctx.createOscillator();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(620, screamT);
-        osc.frequency.linearRampToValueAtTime(1180, screamT + 0.16);
-        osc.frequency.exponentialRampToValueAtTime(320, screamT + 0.65);
+        // 2. Terrified, panicked "AIEEEEEE!" scream
+        const screamT = now + 0.8;
+        const screamDur = 1.15;
+
+        const screamFilter = ctx.createBiquadFilter();
+        screamFilter.type = 'bandpass';
+        screamFilter.frequency.setValueAtTime(1650, screamT);
+        screamFilter.frequency.exponentialRampToValueAtTime(900, screamT + screamDur);
+        screamFilter.Q.setValueAtTime(1.1, screamT);
 
         const sGain = ctx.createGain();
         sGain.gain.setValueAtTime(0.001, screamT);
-        sGain.gain.linearRampToValueAtTime(0.14, screamT + 0.03);
-        sGain.gain.exponentialRampToValueAtTime(0.001, screamT + 0.68);
+        sGain.gain.linearRampToValueAtTime(0.28, screamT + 0.035);
+        sGain.gain.setValueAtTime(0.26, screamT + 0.55);
+        sGain.gain.exponentialRampToValueAtTime(0.001, screamT + screamDur);
 
-        osc.connect(sGain);
+        screamFilter.connect(sGain);
         sGain.connect(this._out());
-        osc.start(screamT);
-        osc.stop(screamT + 0.7);
+
+        // Fast panicked vocal vibrato
+        const sLfo = ctx.createOscillator();
+        sLfo.type = 'sine';
+        sLfo.frequency.setValueAtTime(17, screamT);
+        const sLfoGain = ctx.createGain();
+        sLfoGain.gain.setValueAtTime(55, screamT);
+        sLfo.connect(sLfoGain);
+
+        // Layered piercing square + gritty sawtooth
+        [
+            { type: 'square', mult: 1.0 },
+            { type: 'sawtooth', mult: 1.015 }
+        ].forEach(({ type, mult }) => {
+            const osc = ctx.createOscillator();
+            osc.type = type;
+            osc.frequency.setValueAtTime(680 * mult, screamT);
+            osc.frequency.exponentialRampToValueAtTime(1580 * mult, screamT + 0.14);
+            osc.frequency.setValueAtTime(1480 * mult, screamT + 0.52);
+            osc.frequency.exponentialRampToValueAtTime(260 * mult, screamT + screamDur);
+            sLfoGain.connect(osc.frequency);
+            osc.connect(screamFilter);
+            osc.start(screamT);
+            osc.stop(screamT + screamDur + 0.03);
+        });
+
+        // Subtle airy shriek noise layer
+        const shriek = ctx.createBufferSource();
+        shriek.buffer = this._noiseBuffer;
+        const shGain = ctx.createGain();
+        shGain.gain.setValueAtTime(0.001, screamT);
+        shGain.gain.linearRampToValueAtTime(0.11, screamT + 0.04);
+        shGain.gain.exponentialRampToValueAtTime(0.001, screamT + screamDur);
+        shriek.connect(shGain);
+        shGain.connect(screamFilter);
+        shriek.start(screamT, 0, screamDur + 0.03);
+
+        sLfo.start(screamT);
+        sLfo.stop(screamT + screamDur + 0.03);
     }
 
     /**
