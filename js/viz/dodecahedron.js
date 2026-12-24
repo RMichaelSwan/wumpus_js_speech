@@ -278,10 +278,9 @@ export class CaveGraph {
     _buildGraph() {
         const rooms = this.mapData.rooms;
 
-        // 0. Solid / Polygonal 3D Cave Body matching each map topology
+        // 0. Solid / Polygonal 3D Cave Body matching each map topology (snug fit with polygonOffset)
         if (this.mapData.name === 'standard') {
-            // Inset inside the radius-150 node shell so node spheres & tunnels never clip
-            const bodyGeom = new THREE.DodecahedronGeometry(139, 0);
+            const bodyGeom = new THREE.DodecahedronGeometry(147.5, 0);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.rotation.z = Math.PI / 2;
             this.bodyMesh.name = 'dodecahedron_body';
@@ -298,14 +297,13 @@ export class CaveGraph {
             this.edgeLines.renderOrder = 1;
             this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'mobius') {
-            // Narrower ribbon than the node rails (±42) so the grid wraps cleanly around it
-            const bodyGeom = this._createMobiusGeometry(130, 31, 80, 8);
+            const bodyGeom = this._createMobiusGeometry(130, 39, 80, 8);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.name = 'mobius_body';
             this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
         } else if (this.mapData.name === 'waterslide') {
-            const bodyGeom = this._createPolygonalWaterslideGeometry(122, 28, 7, 5);
+            const bodyGeom = this._createPolygonalWaterslideGeometry(122, 37, 7, 5);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.name = 'waterslide_body';
             this.bodyMesh.renderOrder = 0;
@@ -320,7 +318,7 @@ export class CaveGraph {
             this.edgeLines.renderOrder = 1;
             this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'risk') {
-            const bodyGeom = this._createConvexHullGeometry(rooms, 0.92);
+            const bodyGeom = this._createConvexHullGeometry(rooms, 0.98);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.name = 'risk_body';
             this.bodyMesh.renderOrder = 0;
@@ -418,63 +416,13 @@ export class CaveGraph {
         }
     }
 
-    _createTunnel(p1, p2, oneWay = false, u = 0, v = 0) {
+    _createTunnel(p1, p2, oneWay = false) {
         const distance = p1.distanceTo(p2);
         const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
-        const mapName = this.mapData.name;
-        const control = mid.clone();
+        const direction = new THREE.Vector3().subVectors(p2, p1).normalize();
 
-        if (mapName === 'risk') {
-            // Arch long chords cleanly OUTSIDE the convex hull.
-            // Use explicit bridge stagger on crossing pairs (e.g. 17-19 over 18-20, 3-9 high)
-            // so crossing paths have unmistakable 3D overpass clearance instead of intersecting.
-            const key = u < v ? `${u}-${v}` : `${v}-${u}`;
-            const baseR = 144;
-            let extraArch = Math.max(0, (distance - 85) * 0.32);
-            if (key === '17-19') {
-                extraArch += 36; // bridge clearly OVER 18-20
-            } else if (key === '18-20') {
-                extraArch = Math.max(4, extraArch - 6); // stay cleanly under 17-19
-            } else if (key === '3-9') {
-                extraArch += 28; // clear overpass across middle
-            } else if (key === '8-16') {
-                extraArch += 12;
-            }
-            const targetR = baseR + extraArch;
-            if (control.lengthSq() < 1e-4) {
-                control.set(0, targetR, 0);
-            } else {
-                control.normalize().multiplyScalar(targetR);
-            }
-        } else if (mapName === 'waterslide') {
-            // Long wrap-around jump (e.g. 17 -> 2) arcs cleanly over the top of the torus ring
-            if (distance > 165) {
-                control.y += 95;
-                const hLen = Math.hypot(control.x, control.z);
-                if (hLen > 1e-3) {
-                    control.x *= 1.15;
-                    control.z *= 1.15;
-                }
-            } else if (distance > 110) {
-                // Push tier-jump diagonals slightly outward away from torus centerline
-                const radial = new THREE.Vector3(mid.x, 0, mid.z);
-                if (radial.lengthSq() > 1e-3) {
-                    radial.normalize();
-                    control.addScaledVector(radial, 24);
-                }
-                control.y += mid.y >= 0 ? 12 : -12;
-            }
-        }
-
-        let geom;
-        let curve = null;
-        if (control.distanceTo(mid) > 1.5) {
-            curve = new THREE.QuadraticBezierCurve3(p1, control, p2);
-            geom = new THREE.TubeGeometry(curve, 18, 3.2, 8, false);
-        } else {
-            geom = new THREE.CylinderGeometry(3.2, 3.2, distance, 10);
-        }
-
+        // Crisp straight tunnel matching shape vertices directly
+        const geom = new THREE.CylinderGeometry(3.2, 3.2, distance, 10);
         const mat = new THREE.MeshStandardMaterial({
             color: 0x334455,
             roughness: 0.5,
@@ -482,36 +430,24 @@ export class CaveGraph {
             emissive: 0x0a1420
         });
         const mesh = new THREE.Mesh(geom, mat);
-
-        if (!curve) {
-            mesh.position.copy(mid);
-            const direction = new THREE.Vector3().subVectors(p2, p1).normalize();
-            const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
-            mesh.setRotationFromQuaternion(quaternion);
-        }
+        mesh.position.copy(mid);
+        const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction);
+        mesh.setRotationFromQuaternion(quaternion);
         mesh.renderOrder = 2;
 
-        // Directional cone arrow for one-way tunnels / windows
-        // Wide collar + sharp forward tip shifted slightly outward so the tip is always clearly visible
+        // Bold high-contrast directional cone arrow for one-way tunnels / windows
         let arrowMesh = null;
         if (oneWay) {
-            const arrowGeom = new THREE.ConeGeometry(8.5, 19, 10);
+            const arrowGeom = new THREE.ConeGeometry(9.5, 16, 12);
             const arrowMat = new THREE.MeshBasicMaterial({
                 color: 0xffffff,
                 transparent: true,
                 opacity: 0.95
             });
             arrowMesh = new THREE.Mesh(arrowGeom, arrowMat);
-            const pt = curve ? curve.getPointAt(0.55) : mid.clone();
-            const tangent = curve
-                ? curve.getTangentAt(0.55).normalize()
-                : new THREE.Vector3().subVectors(p2, p1).normalize();
-            // Advance along tangent so the sharp tip projects prominently out from the tube
-            arrowMesh.position.copy(pt).addScaledVector(tangent, 3);
-            arrowMesh.setRotationFromQuaternion(
-                new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent)
-            );
-            arrowMesh.renderOrder = 3;
+            arrowMesh.position.copy(mid);
+            arrowMesh.setRotationFromQuaternion(quaternion);
+            arrowMesh.renderOrder = 4;
         }
 
         return { mesh, arrowMesh };
