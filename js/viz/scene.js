@@ -45,10 +45,14 @@ export class WumpusViz {
         this.ambientLight = null;
         this._setupLighting();
 
-        // Subsystems
-        this.caveGraph = new CaveGraph(this.scene, this.mapData, 'christmas');
+        // Subsystems mounted inside worldGroup so room focusing rotates the world
+        // via pure shortest-arc quaternions (zero polar singularities / zero 180° flips)
+        this.worldGroup = new THREE.Group();
+        this.scene.add(this.worldGroup);
+
+        this.caveGraph = new CaveGraph(this.worldGroup, this.mapData, 'christmas');
         this.caveGraph.setTheme('christmas', this.scene, this.ambientLight);
-        this.markers = new MarkerManager(this.scene);
+        this.markers = new MarkerManager(this.worldGroup);
         this.difficulty = new DifficultyManager();
 
         // Subtle festive snowfall particles (visible on Christmas theme)
@@ -297,36 +301,37 @@ export class WumpusViz {
     }
 
     /**
-     * Smoothly zoom and orient the camera to face the player's current room
+     * Smoothly bring the player's current room directly toward the camera using
+     * pure shortest-arc quaternion slerp on the world group.
+     * Completely eliminates polar singularities and 180° spins (e.g. 10 <-> 2, 15 <-> 16).
      */
     focusOnRoom(roomId, smooth = true) {
         if (!this.autoZoom || !this.isSupported || !this.caveGraph.nodeMeshes.has(roomId)) return;
 
         const node = this.caveGraph.nodeMeshes.get(roomId);
-        const targetDir = node.position.clone().normalize();
         const targetRadius = this._getTargetRadius(); // gentle zoom, scaled for portrait screens
 
-        // Keep resting angle slightly off exact +/-Y poles to prevent OrbitControls gimbal flip
-        const maxAbsY = 0.935;
-        if (Math.abs(targetDir.y) > maxAbsY) {
-            const horizLen = Math.hypot(targetDir.x, targetDir.z);
-            const targetHoriz = Math.sqrt(1 - maxAbsY * maxAbsY);
-            if (horizLen < 1e-4) {
-                targetDir.x = targetHoriz;
-                targetDir.z = 0;
-            } else {
-                const s = targetHoriz / horizLen;
-                targetDir.x *= s;
-                targetDir.z *= s;
-            }
-            targetDir.y = Math.sign(targetDir.y) * maxAbsY;
+        const camDir = this.camera.position.clone().normalize();
+        const startWorldQuat = this.worldGroup.quaternion.clone();
+        const roomWorldDir = node.position.clone().normalize().applyQuaternion(startWorldQuat);
+
+        // Shortest-arc quaternion that rotates the room directly under the camera's current direction
+        const qDelta = new THREE.Quaternion();
+        const dot = roomWorldDir.dot(camDir);
+        if (dot < -0.9999) {
+            const axis = new THREE.Vector3().crossVectors(roomWorldDir, this.camera.up);
+            if (axis.lengthSq() < 1e-4) axis.set(1, 0, 0);
+            axis.normalize();
+            qDelta.setFromAxisAngle(axis, Math.PI);
+        } else {
+            qDelta.setFromUnitVectors(roomWorldDir, camDir);
         }
 
-        const targetPos = targetDir.clone().multiplyScalar(targetRadius);
+        const targetWorldQuat = qDelta.multiply(startWorldQuat);
 
         if (!smooth) {
-            this.camera.position.copy(targetPos);
-            this.camera.lookAt(0, 0, 0);
+            this.worldGroup.quaternion.copy(targetWorldQuat);
+            this.camera.position.copy(camDir.multiplyScalar(targetRadius));
             if (this.controls) {
                 this.controls.target.set(0, 0, 0);
                 this.controls.update();
@@ -334,64 +339,14 @@ export class WumpusViz {
             return;
         }
 
-        const startPos = this.camera.position.clone();
-        const startDir = startPos.clone().normalize();
-        const startDist = startPos.length();
-
-        // For near-polar rooms (like 2/10 at the bottom or 15/16 at the top of the dodecahedron),
-        // whipping the camera 180° over the pole is disorienting because world-up flips yaw.
-        // Instead, blend the target direction to a gentle polar viewing angle that keeps the
-        // player's current side/azimuth mostly intact while clearly framing the new room.
-        if (Math.abs(targetDir.y) > 0.85 && Math.sign(startDir.y) === Math.sign(targetDir.y)) {
-            const startAzimuth = Math.atan2(startDir.x, startDir.z);
-            const targetHoriz = new THREE.Vector2(targetDir.x, targetDir.z);
-            if (targetHoriz.length() > 1e-4) {
-                const startH = new THREE.Vector2(startDir.x, startDir.z).normalize();
-                const dotH = startH.dot(targetHoriz.clone().normalize());
-                // If the move crosses right over the pole (opposite azimuth), keep the camera
-                // on the current side looking steeply across the pole so both rooms stay visible
-                // without a 180° spin.
-                if (dotH < -0.25) {
-                    const keepY = Math.sign(targetDir.y) * 0.82;
-                    const keepHoriz = Math.sqrt(1 - keepY * keepY);
-                    targetDir.set(
-                        Math.sin(startAzimuth) * keepHoriz,
-                        keepY,
-                        Math.cos(startAzimuth) * keepHoriz
-                    ).normalize();
-                }
-            }
-        }
-
-        // Compute quaternion rotation from startDir -> targetDir
-        const qDelta = new THREE.Quaternion();
-        const dot = startDir.dot(targetDir);
-        if (dot < -0.9999) {
-            // Antipodal case: pick an arbitrary horizontal axis orthogonal to startDir
-            const axis = new THREE.Vector3().crossVectors(startDir, new THREE.Vector3(0, 1, 0));
-            if (axis.lengthSq() < 1e-4) axis.set(1, 0, 0);
-            axis.normalize();
-            qDelta.setFromAxisAngle(axis, Math.PI);
-        } else {
-            qDelta.setFromUnitVectors(startDir, targetDir);
-        }
-
-        // Check if great-circle midpoint passes dangerously close to +/-Y pole
-        const midQ = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), qDelta, 0.5);
-        const midDir = startDir.clone().applyQuaternion(midQ);
-        const avoidPoleSide = Math.hypot(midDir.x, midDir.z) < 0.24;
-        const sideAxis = new THREE.Vector3(midDir.z >= 0 ? 1 : -1, 0, 0);
-
         this.cameraAnimation = {
-            startDir,
-            startDist,
+            startWorldQuat,
+            targetWorldQuat,
+            startDist: this.camera.position.length(),
             targetDist: targetRadius,
-            qDelta,
-            qIdentity: new THREE.Quaternion(),
-            avoidPoleSide,
-            sideAxis,
+            camDir,
             startTime: performance.now(),
-            duration: 650 // ms
+            duration: 600 // ms
         };
     }
 
@@ -426,7 +381,7 @@ export class WumpusViz {
         const delta = (time - this._lastTime) * 0.001;
         this._lastTime = time;
 
-        // Smooth quaternion camera animation on move (singularity-free around poles)
+        // Pure shortest-arc quaternion rotation on the world group (zero poles / zero spin)
         if (this.cameraAnimation) {
             const anim = this.cameraAnimation;
             const now = performance.now();
@@ -434,19 +389,10 @@ export class WumpusViz {
             const t = Math.min(1, elapsed / anim.duration);
             const ease = 0.5 - 0.5 * Math.cos(Math.PI * t); // smooth in-out
 
-            const qStep = new THREE.Quaternion().slerpQuaternions(anim.qIdentity, anim.qDelta, ease);
-            const currDir = anim.startDir.clone().applyQuaternion(qStep);
-
-            // If crossing right through +/-Y pole (like Room 2 <-> Room 10), arc smoothly around the pole
-            if (anim.avoidPoleSide) {
-                const arcBump = Math.sin(Math.PI * ease) * 0.38;
-                currDir.addScaledVector(anim.sideAxis, arcBump).normalize();
-            }
+            this.worldGroup.quaternion.slerpQuaternions(anim.startWorldQuat, anim.targetWorldQuat, ease);
 
             const currDist = THREE.MathUtils.lerp(anim.startDist, anim.targetDist, ease);
-            this.camera.position.copy(currDir.multiplyScalar(currDist));
-            this.camera.up.set(0, 1, 0);
-            this.camera.lookAt(0, 0, 0);
+            this.camera.position.copy(anim.camDir).multiplyScalar(currDist);
 
             if (this.controls) {
                 this.controls.target.set(0, 0, 0);
