@@ -140,38 +140,44 @@ export class CaveGraph {
         this._buildGraph();
     }
 
-    _getArrowDecalTexture() {
-        if (this._arrowTexture) return this._arrowTexture;
-        const canvas = document.createElement('canvas');
-        canvas.width = 64;
-        canvas.height = 64;
-        const ctx = canvas.getContext('2d');
+    _getArrowDecalTexture(distance = 90) {
+        // Build a compact, high-contrast chevron texture with repeat scaled to tunnel length
+        // so arrowheads stay crisp & unstretched on both short and long tubes.
+        if (!this._arrowBaseCanvas) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
 
-        // White base so material color tints the tube seamlessly
-        ctx.fillStyle = '#cfcfcf';
-        ctx.fillRect(0, 0, 64, 64);
+            // Neutral bright-ish base so material color tints the tube itself
+            ctx.fillStyle = '#e5e7eb';
+            ctx.fillRect(0, 0, 64, 64);
 
-        // Bold crisp bright chevron pointing +Y (from u -> v along CylinderGeometry UV)
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(32, 6);
-        ctx.lineTo(58, 42);
-        ctx.lineTo(44, 42);
-        ctx.lineTo(32, 26);
-        ctx.lineTo(20, 42);
-        ctx.lineTo(6, 42);
-        ctx.closePath();
-        ctx.stroke();
-        ctx.fill();
+            // Bold high-contrast dark chevron with crisp white outline (distinct from tube color)
+            ctx.fillStyle = '#090d16';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 4;
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(32, 12);
+            ctx.lineTo(54, 44);
+            ctx.lineTo(42, 44);
+            ctx.lineTo(32, 29);
+            ctx.lineTo(22, 44);
+            ctx.lineTo(10, 44);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.fill();
 
-        const tex = new THREE.CanvasTexture(canvas);
+            this._arrowBaseCanvas = canvas;
+        }
+
+        const tex = new THREE.CanvasTexture(this._arrowBaseCanvas);
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(2, 3);
+        const repeatsY = Math.max(3, Math.round(distance / 22));
+        tex.repeat.set(2, repeatsY);
         tex.minFilter = THREE.LinearFilter;
-        this._arrowTexture = tex;
         return tex;
     }
 
@@ -354,21 +360,18 @@ export class CaveGraph {
             this.edgeLines.renderOrder = 1;
             this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'risk') {
-            // 3D tabletop board slab beneath the Risk relief layout so every path is clearly visible
-            const bodyGeom = new THREE.BoxGeometry(365, 14, 290);
+            const bodyGeom = this._createConvexHullGeometry(rooms, 0.98);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
-            this.bodyMesh.position.set(0, -10, 0);
             this.bodyMesh.name = 'risk_body';
             this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
 
-            const edgesGeom = new THREE.EdgesGeometry(bodyGeom);
+            const edgesGeom = new THREE.EdgesGeometry(bodyGeom, 8);
             this.edgeLines = new THREE.LineSegments(edgesGeom, new THREE.LineBasicMaterial({
                 color: 0xd4af37,
                 transparent: true,
-                opacity: 0.5
+                opacity: 0.45
             }));
-            this.edgeLines.position.set(0, -10, 0);
             this.edgeLines.renderOrder = 1;
             this.graphGroup.add(this.edgeLines);
         }
@@ -411,10 +414,8 @@ export class CaveGraph {
 
             // Billboard sprite for room number & clues
             const sprite = this._createRoomSprite(id);
-            // Push sprite slightly outwards along normal (or straight up on tabletop Risk board)
-            const normal = this.mapData.name === 'risk'
-                ? new THREE.Vector3(0, 1, 0)
-                : pos.clone().normalize();
+            // Push sprite slightly outwards along normal
+            const normal = pos.clone().normalize();
             sprite.position.copy(normal.clone().multiplyScalar(15));
             sprite.scale.set(26, 26, 1);
             sprite.renderOrder = 3;
@@ -508,8 +509,8 @@ export class CaveGraph {
             roughness: 0.5,
             metalness: 0.6,
             emissive: 0x0a1420,
-            // Paint crisp repeating chevron arrow decals directly onto one-way tunnel surfaces
-            map: oneWay ? this._getArrowDecalTexture() : null
+            // Paint crisp compact repeating chevron arrow decals scaled to tube length
+            map: oneWay ? this._getArrowDecalTexture(distance) : null
         });
         const mesh = new THREE.Mesh(geom, mat);
         if (!isCurved) {
