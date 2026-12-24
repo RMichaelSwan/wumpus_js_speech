@@ -176,7 +176,8 @@ export class CaveGraph {
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
         const repeatsY = Math.max(3, Math.round(distance / 22));
-        tex.repeat.set(2, repeatsY);
+        // 4 repeats around circumference puts a full centered chevron on every 90° face
+        tex.repeat.set(4, repeatsY);
         tex.minFilter = THREE.LinearFilter;
         return tex;
     }
