@@ -166,8 +166,105 @@ export class CaveGraph {
                 const b = (i + 1) * stride + j;
                 const c = (i + 1) * stride + (j + 1);
                 const d = i * stride + (j + 1);
-                indices.push(a, b, d);
-                indices.push(b, c, d);
+                indices.push(a, d, b);
+                indices.push(b, d, c);
+            }
+        }
+
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geom.setIndex(indices);
+        geom.computeVertexNormals();
+        return geom;
+    }
+
+    _createConvexHullGeometry(rooms, scale = 0.96) {
+        const pts = Object.values(rooms).map(r => new THREE.Vector3(r.x3d, r.y3d, r.z3d));
+        const n = pts.length;
+        const center = new THREE.Vector3();
+        for (const p of pts) center.add(p);
+        center.divideScalar(n);
+
+        const positions = [];
+        const ab = new THREE.Vector3();
+        const ac = new THREE.Vector3();
+        const normal = new THREE.Vector3();
+        const tmp = new THREE.Vector3();
+
+        for (let i = 0; i < n; i++) {
+            for (let j = i + 1; j < n; j++) {
+                for (let k = j + 1; k < n; k++) {
+                    const p1 = pts[i];
+                    const p2 = pts[j];
+                    const p3 = pts[k];
+                    ab.subVectors(p2, p1);
+                    ac.subVectors(p3, p1);
+                    normal.crossVectors(ab, ac);
+                    if (normal.lengthSq() < 1e-6) continue;
+                    normal.normalize();
+
+                    let hasPos = false;
+                    let hasNeg = false;
+                    for (let m = 0; m < n; m++) {
+                        if (m === i || m === j || m === k) continue;
+                        tmp.subVectors(pts[m], p1);
+                        const d = tmp.dot(normal);
+                        if (d > 1e-3) hasPos = true;
+                        else if (d < -1e-3) hasNeg = true;
+                        if (hasPos && hasNeg) break;
+                    }
+
+                    if (hasPos && hasNeg) continue;
+
+                    // Orient triangle outward relative to centroid
+                    tmp.subVectors(p1, center);
+                    const flip = normal.dot(tmp) < 0;
+                    const a = p1.clone().sub(center).multiplyScalar(scale).add(center);
+                    const b = (flip ? p3 : p2).clone().sub(center).multiplyScalar(scale).add(center);
+                    const c = (flip ? p2 : p3).clone().sub(center).multiplyScalar(scale).add(center);
+                    positions.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+                }
+            }
+        }
+
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geom.computeVertexNormals();
+        return geom;
+    }
+
+    _createPolygonalWaterslideGeometry(R = 122, r = 34, tubularSegments = 7, radialSegments = 5) {
+        const positions = [];
+        const indices = [];
+
+        // Build a closed polygonal torus aligned exactly with the 7 waterslide tier angles (u = 2*pi*i/7)
+        // Outer vertices sit at v = -1.05, 0, +1.05 matching the node positions
+        const vAngles = [-1.05, 0, 1.05, 2.35, -2.35];
+        const useRadial = vAngles.length;
+
+        for (let i = 0; i <= tubularSegments; i++) {
+            const u = (2 * Math.PI * (i % tubularSegments)) / tubularSegments;
+            const cosU = Math.cos(u);
+            const sinU = Math.sin(u);
+
+            for (let j = 0; j <= useRadial; j++) {
+                const v = vAngles[j % useRadial];
+                const x = (R + r * Math.cos(v)) * cosU;
+                const y = r * Math.sin(v);
+                const z = (R + r * Math.cos(v)) * sinU;
+                positions.push(x, y, z);
+            }
+        }
+
+        const stride = useRadial + 1;
+        for (let i = 0; i < tubularSegments; i++) {
+            for (let j = 0; j < useRadial; j++) {
+                const a = i * stride + j;
+                const b = (i + 1) * stride + j;
+                const c = (i + 1) * stride + (j + 1);
+                const d = i * stride + (j + 1);
+                indices.push(a, d, b);
+                indices.push(b, d, c);
             }
         }
 
@@ -181,7 +278,7 @@ export class CaveGraph {
     _buildGraph() {
         const rooms = this.mapData.rooms;
 
-        // 0. Smooth/Solid 3D Cave Body matching each map topology
+        // 0. Solid / Polygonal 3D Cave Body matching each map topology
         if (this.mapData.name === 'standard') {
             const bodyGeom = new THREE.DodecahedronGeometry(146, 0);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
@@ -189,14 +286,12 @@ export class CaveGraph {
             this.bodyMesh.name = 'dodecahedron_body';
             this.graphGroup.add(this.bodyMesh);
 
-            // Subtle crisp facet edges so solid polygons pop
             const edgesGeom = new THREE.EdgesGeometry(bodyGeom);
-            const edgesMat = new THREE.LineBasicMaterial({
+            this.edgeLines = new THREE.LineSegments(edgesGeom, new THREE.LineBasicMaterial({
                 color: 0xd4af37,
                 transparent: true,
                 opacity: 0.45
-            });
-            this.edgeLines = new THREE.LineSegments(edgesGeom, edgesMat);
+            }));
             this.edgeLines.rotation.z = Math.PI / 2;
             this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'mobius') {
@@ -205,16 +300,31 @@ export class CaveGraph {
             this.bodyMesh.name = 'mobius_body';
             this.graphGroup.add(this.bodyMesh);
         } else if (this.mapData.name === 'waterslide') {
-            const bodyGeom = new THREE.TorusGeometry(122, 34, 24, 56);
+            const bodyGeom = this._createPolygonalWaterslideGeometry(122, 33, 7, 5);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
-            this.bodyMesh.rotation.x = Math.PI / 2;
             this.bodyMesh.name = 'waterslide_body';
             this.graphGroup.add(this.bodyMesh);
+
+            const edgesGeom = new THREE.EdgesGeometry(bodyGeom, 12);
+            this.edgeLines = new THREE.LineSegments(edgesGeom, new THREE.LineBasicMaterial({
+                color: 0xd4af37,
+                transparent: true,
+                opacity: 0.45
+            }));
+            this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'risk') {
-            const bodyGeom = new THREE.SphereGeometry(134, 32, 24);
+            const bodyGeom = this._createConvexHullGeometry(rooms, 0.96);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.name = 'risk_body';
             this.graphGroup.add(this.bodyMesh);
+
+            const edgesGeom = new THREE.EdgesGeometry(bodyGeom, 8);
+            this.edgeLines = new THREE.LineSegments(edgesGeom, new THREE.LineBasicMaterial({
+                color: 0xd4af37,
+                transparent: true,
+                opacity: 0.45
+            }));
+            this.graphGroup.add(this.edgeLines);
         }
 
         // 1. Create 3D Nodes
@@ -432,10 +542,10 @@ export class CaveGraph {
                 const matProps = { ...theme.bodyProps };
                 if (this.mapData.name === 'mobius') {
                     matProps.side = THREE.DoubleSide;
-                }
-                if (this.mapData.name !== 'standard') {
-                    // Use smooth shading for curved topologies (mobius, waterslide, risk)
                     matProps.flatShading = false;
+                } else {
+                    // Use crisp flat shading for polygonal shapes (dodecahedron, risk hull, pentagonal waterslide torus)
+                    matProps.flatShading = true;
                 }
                 if (theme.bodyType === 'phong') {
                     this.bodyMesh.material = new THREE.MeshPhongMaterial(matProps);
