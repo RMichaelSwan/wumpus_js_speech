@@ -338,6 +338,31 @@ export class WumpusViz {
         const startDir = startPos.clone().normalize();
         const startDist = startPos.length();
 
+        // For near-polar rooms (like 2/10 at the bottom or 15/16 at the top of the dodecahedron),
+        // whipping the camera 180° over the pole is disorienting because world-up flips yaw.
+        // Instead, blend the target direction to a gentle polar viewing angle that keeps the
+        // player's current side/azimuth mostly intact while clearly framing the new room.
+        if (Math.abs(targetDir.y) > 0.85 && Math.sign(startDir.y) === Math.sign(targetDir.y)) {
+            const startAzimuth = Math.atan2(startDir.x, startDir.z);
+            const targetHoriz = new THREE.Vector2(targetDir.x, targetDir.z);
+            if (targetHoriz.length() > 1e-4) {
+                const startH = new THREE.Vector2(startDir.x, startDir.z).normalize();
+                const dotH = startH.dot(targetHoriz.clone().normalize());
+                // If the move crosses right over the pole (opposite azimuth), keep the camera
+                // on the current side looking steeply across the pole so both rooms stay visible
+                // without a 180° spin.
+                if (dotH < -0.25) {
+                    const keepY = Math.sign(targetDir.y) * 0.82;
+                    const keepHoriz = Math.sqrt(1 - keepY * keepY);
+                    targetDir.set(
+                        Math.sin(startAzimuth) * keepHoriz,
+                        keepY,
+                        Math.cos(startAzimuth) * keepHoriz
+                    ).normalize();
+                }
+            }
+        }
+
         // Compute quaternion rotation from startDir -> targetDir
         const qDelta = new THREE.Quaternion();
         const dot = startDir.dot(targetDir);
@@ -351,7 +376,7 @@ export class WumpusViz {
             qDelta.setFromUnitVectors(startDir, targetDir);
         }
 
-        // Check if great-circle midpoint passes dangerously close to +/-Y pole (e.g. Room 2 <-> Room 10)
+        // Check if great-circle midpoint passes dangerously close to +/-Y pole
         const midQ = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), qDelta, 0.5);
         const midDir = startDir.clone().applyQuaternion(midQ);
         const avoidPoleSide = Math.hypot(midDir.x, midDir.z) < 0.24;
