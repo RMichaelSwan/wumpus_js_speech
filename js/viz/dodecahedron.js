@@ -358,15 +358,18 @@ export class CaveGraph {
             sphere.renderOrder = 2;
             nodeGroup.add(sphere);
 
-            // Glowing selection/accent ring
+            // Glowing selection/accent ring (hidden & no depthWrite until hovered)
             const ringGeom = new THREE.TorusGeometry(16, 1.2, 8, 24);
             const ringMat = new THREE.MeshBasicMaterial({
                 color: 0x44aaff,
                 transparent: true,
-                opacity: 0.0
+                opacity: 0.0,
+                depthWrite: false
             });
             const ring = new THREE.Mesh(ringGeom, ringMat);
+            ring.visible = false;
             ring.lookAt(pos.clone().multiplyScalar(2)); // orient ring tangent to surface
+            ring.renderOrder = 2;
             nodeGroup.add(ring);
 
             // Billboard sprite for room number & clues
@@ -534,6 +537,7 @@ export class CaveGraph {
     highlightNode(roomId, active = true, color = 0x00f0ff) {
         const node = this.nodeMeshes.get(roomId);
         if (!node) return;
+        node.ring.visible = Boolean(active);
         node.ring.material.opacity = active ? 0.9 : 0.0;
         node.ring.material.color.setHex(color);
         const scale = active ? 1.15 : 1.0;
