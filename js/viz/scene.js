@@ -303,20 +303,68 @@ export class WumpusViz {
         if (!this.autoZoom || !this.isSupported || !this.caveGraph.nodeMeshes.has(roomId)) return;
 
         const node = this.caveGraph.nodeMeshes.get(roomId);
-        const normal = node.position.clone().normalize();
+        const targetDir = node.position.clone().normalize();
         const targetRadius = this._getTargetRadius(); // gentle zoom, scaled for portrait screens
-        const targetPos = normal.multiplyScalar(targetRadius);
+
+        // Keep resting angle slightly off exact +/-Y poles to prevent OrbitControls gimbal flip
+        const maxAbsY = 0.935;
+        if (Math.abs(targetDir.y) > maxAbsY) {
+            const horizLen = Math.hypot(targetDir.x, targetDir.z);
+            const targetHoriz = Math.sqrt(1 - maxAbsY * maxAbsY);
+            if (horizLen < 1e-4) {
+                targetDir.x = targetHoriz;
+                targetDir.z = 0;
+            } else {
+                const s = targetHoriz / horizLen;
+                targetDir.x *= s;
+                targetDir.z *= s;
+            }
+            targetDir.y = Math.sign(targetDir.y) * maxAbsY;
+        }
+
+        const targetPos = targetDir.clone().multiplyScalar(targetRadius);
 
         if (!smooth) {
             this.camera.position.copy(targetPos);
             this.camera.lookAt(0, 0, 0);
-            if (this.controls) this.controls.target.set(0, 0, 0);
+            if (this.controls) {
+                this.controls.target.set(0, 0, 0);
+                this.controls.update();
+            }
             return;
         }
 
+        const startPos = this.camera.position.clone();
+        const startDir = startPos.clone().normalize();
+        const startDist = startPos.length();
+
+        // Compute quaternion rotation from startDir -> targetDir
+        const qDelta = new THREE.Quaternion();
+        const dot = startDir.dot(targetDir);
+        if (dot < -0.9999) {
+            // Antipodal case: pick an arbitrary horizontal axis orthogonal to startDir
+            const axis = new THREE.Vector3().crossVectors(startDir, new THREE.Vector3(0, 1, 0));
+            if (axis.lengthSq() < 1e-4) axis.set(1, 0, 0);
+            axis.normalize();
+            qDelta.setFromAxisAngle(axis, Math.PI);
+        } else {
+            qDelta.setFromUnitVectors(startDir, targetDir);
+        }
+
+        // Check if great-circle midpoint passes dangerously close to +/-Y pole (e.g. Room 2 <-> Room 10)
+        const midQ = new THREE.Quaternion().slerpQuaternions(new THREE.Quaternion(), qDelta, 0.5);
+        const midDir = startDir.clone().applyQuaternion(midQ);
+        const avoidPoleSide = Math.hypot(midDir.x, midDir.z) < 0.24;
+        const sideAxis = new THREE.Vector3(midDir.z >= 0 ? 1 : -1, 0, 0);
+
         this.cameraAnimation = {
-            startPos: this.camera.position.clone(),
-            targetPos: targetPos,
+            startDir,
+            startDist,
+            targetDist: targetRadius,
+            qDelta,
+            qIdentity: new THREE.Quaternion(),
+            avoidPoleSide,
+            sideAxis,
             startTime: performance.now(),
             duration: 650 // ms
         };
@@ -353,21 +401,26 @@ export class WumpusViz {
         const delta = (time - this._lastTime) * 0.001;
         this._lastTime = time;
 
-        // Smooth camera zoom animation on move
+        // Smooth quaternion camera animation on move (singularity-free around poles)
         if (this.cameraAnimation) {
+            const anim = this.cameraAnimation;
             const now = performance.now();
-            const elapsed = now - this.cameraAnimation.startTime;
-            const t = Math.min(1, elapsed / this.cameraAnimation.duration);
+            const elapsed = now - anim.startTime;
+            const t = Math.min(1, elapsed / anim.duration);
             const ease = 0.5 - 0.5 * Math.cos(Math.PI * t); // smooth in-out
 
-            const p0 = this.cameraAnimation.startPos;
-            const p1 = this.cameraAnimation.targetPos;
+            const qStep = new THREE.Quaternion().slerpQuaternions(anim.qIdentity, anim.qDelta, ease);
+            const currDir = anim.startDir.clone().applyQuaternion(qStep);
 
-            const dir0 = p0.clone().normalize();
-            const dir1 = p1.clone().normalize();
-            const currDir = new THREE.Vector3().lerpVectors(dir0, dir1, ease).normalize();
-            const currDist = THREE.MathUtils.lerp(p0.length(), p1.length(), ease);
+            // If crossing right through +/-Y pole (like Room 2 <-> Room 10), arc smoothly around the pole
+            if (anim.avoidPoleSide) {
+                const arcBump = Math.sin(Math.PI * ease) * 0.38;
+                currDir.addScaledVector(anim.sideAxis, arcBump).normalize();
+            }
+
+            const currDist = THREE.MathUtils.lerp(anim.startDist, anim.targetDist, ease);
             this.camera.position.copy(currDir.multiplyScalar(currDist));
+            this.camera.up.set(0, 1, 0);
             this.camera.lookAt(0, 0, 0);
 
             if (this.controls) {
