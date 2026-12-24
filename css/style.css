@@ -493,6 +493,18 @@ canvas#c {
     color: #ffffff;
 }
 
+.btn-sound {
+    background: #182433;
+    color: #94a3b8;
+    border: 1px solid #2a3c50;
+}
+
+.btn-sound.active {
+    background: #0f766e;
+    color: #ffffff;
+    border-color: #14b8a6;
+}
+
 .btn-restart {
     background: #334155;
     color: #e2e8f0;
