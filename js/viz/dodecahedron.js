@@ -280,10 +280,12 @@ export class CaveGraph {
 
         // 0. Solid / Polygonal 3D Cave Body matching each map topology
         if (this.mapData.name === 'standard') {
-            const bodyGeom = new THREE.DodecahedronGeometry(146, 0);
+            // Inset inside the radius-150 node shell so node spheres & tunnels never clip
+            const bodyGeom = new THREE.DodecahedronGeometry(139, 0);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.rotation.z = Math.PI / 2;
             this.bodyMesh.name = 'dodecahedron_body';
+            this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
 
             const edgesGeom = new THREE.EdgesGeometry(bodyGeom);
@@ -293,18 +295,20 @@ export class CaveGraph {
                 opacity: 0.45
             }));
             this.edgeLines.rotation.z = Math.PI / 2;
+            this.edgeLines.renderOrder = 1;
             this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'mobius') {
             // Narrower ribbon than the node rails (±42) so the grid wraps cleanly around it
-            const bodyGeom = this._createMobiusGeometry(130, 34, 80, 8);
+            const bodyGeom = this._createMobiusGeometry(130, 31, 80, 8);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.name = 'mobius_body';
             this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
         } else if (this.mapData.name === 'waterslide') {
-            const bodyGeom = this._createPolygonalWaterslideGeometry(122, 33, 7, 5);
+            const bodyGeom = this._createPolygonalWaterslideGeometry(122, 28, 7, 5);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.name = 'waterslide_body';
+            this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
 
             const edgesGeom = new THREE.EdgesGeometry(bodyGeom, 12);
@@ -313,11 +317,13 @@ export class CaveGraph {
                 transparent: true,
                 opacity: 0.45
             }));
+            this.edgeLines.renderOrder = 1;
             this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'risk') {
-            const bodyGeom = this._createConvexHullGeometry(rooms, 0.96);
+            const bodyGeom = this._createConvexHullGeometry(rooms, 0.92);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.name = 'risk_body';
+            this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
 
             const edgesGeom = new THREE.EdgesGeometry(bodyGeom, 8);
@@ -326,6 +332,7 @@ export class CaveGraph {
                 transparent: true,
                 opacity: 0.45
             }));
+            this.edgeLines.renderOrder = 1;
             this.graphGroup.add(this.edgeLines);
         }
 
@@ -549,8 +556,8 @@ export class CaveGraph {
                     ...theme.bodyProps,
                     // Push body slightly back in depth buffer so grid (nodes/tunnels) always wins draw priority
                     polygonOffset: true,
-                    polygonOffsetFactor: 2,
-                    polygonOffsetUnits: 2
+                    polygonOffsetFactor: 4,
+                    polygonOffsetUnits: 4
                 };
                 if (this.mapData.name === 'mobius') {
                     matProps.side = THREE.DoubleSide;
