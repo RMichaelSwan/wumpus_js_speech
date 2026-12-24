@@ -140,6 +140,24 @@ export class WumpusViz {
             this._isDragging = false;
         };
 
+        const pickVisibleNode = (pointer) => {
+            this.raycaster.setFromCamera(pointer, this.camera);
+            const clickables = this.caveGraph.getClickableMeshes();
+            const nodeHits = this.raycaster.intersectObjects(clickables, false);
+            if (nodeHits.length === 0) return null;
+
+            const closestNode = nodeHits[0];
+            // Block clicking/hovering through the solid 3D cave body onto hidden back-side rooms
+            const body = this.caveGraph.bodyMesh;
+            if (body && body.visible && (!body.material || !body.material.transparent)) {
+                const bodyHits = this.raycaster.intersectObject(body, false);
+                if (bodyHits.length > 0 && bodyHits[0].distance < closestNode.distance - 10) {
+                    return null;
+                }
+            }
+            return closestNode.object.userData.roomId;
+        };
+
         const onPointerMove = (e) => {
             const p = getPointerPos(e);
             const dist = Math.hypot(p.rawX - this._dragStartPos.x, p.rawY - this._dragStartPos.y);
@@ -151,12 +169,9 @@ export class WumpusViz {
             if (!e.touches) {
                 this.pointer.x = p.x;
                 this.pointer.y = p.y;
-                this.raycaster.setFromCamera(this.pointer, this.camera);
-                const clickables = this.caveGraph.getClickableMeshes();
-                const intersects = this.raycaster.intersectObjects(clickables, false);
+                const hitRoomId = pickVisibleNode(this.pointer);
 
-                if (intersects.length > 0) {
-                    const hitRoomId = intersects[0].object.userData.roomId;
+                if (hitRoomId !== null) {
                     if (this._hoveredNodeId !== hitRoomId) {
                         if (this._hoveredNodeId) this.caveGraph.highlightNode(this._hoveredNodeId, false);
                         this._hoveredNodeId = hitRoomId;
@@ -179,12 +194,8 @@ export class WumpusViz {
                 this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
                 this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
 
-                this.raycaster.setFromCamera(this.pointer, this.camera);
-                const clickables = this.caveGraph.getClickableMeshes();
-                const intersects = this.raycaster.intersectObjects(clickables, false);
-
-                if (intersects.length > 0) {
-                    const hitRoomId = intersects[0].object.userData.roomId;
+                const hitRoomId = pickVisibleNode(this.pointer);
+                if (hitRoomId !== null) {
                     this.onNodeSelected(hitRoomId);
                 }
             }
