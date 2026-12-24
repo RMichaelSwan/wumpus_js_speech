@@ -17,6 +17,8 @@ export class HUD {
         this.onNewGame = options.onNewGame || (() => {});
         this.onToggleView = options.onToggleView || (() => {});
         this.onVolumeChange = options.onVolumeChange || (() => {});
+        this.onReplay = options.onReplay || (() => {});
+        this.onStopReplay = options.onStopReplay || (() => {});
 
         this.currentMode = 'move'; // 'move' or 'shoot'
         this.autoZoom = true;
@@ -62,6 +64,20 @@ export class HUD {
                         <option value="risk">Risk</option>
                     </select>
                     <button class="btn btn-zoom active" id="btn-auto-zoom" title="Toggle camera auto-zoom on move">Zoom: ON</button>
+                </div>
+            </div>
+
+            <!-- Non-blocking Vignette & End-of-Game / Replay Banner (still allows inspecting the 3D board) -->
+            <div class="viz-vignette" id="viz-vignette" style="display:none;"></div>
+            <div class="hud-end-banner" id="hud-end-banner" style="display:none;">
+                <div class="end-banner-text">
+                    <span class="end-banner-title" id="end-banner-title">GAME OVER</span>
+                    <span class="end-banner-sub" id="end-banner-sub"></span>
+                </div>
+                <div class="end-banner-actions">
+                    <button class="btn btn-replay" id="btn-replay">🔁 Replay</button>
+                    <button class="btn btn-restart" id="btn-banner-new">New Game</button>
+                    <button class="btn btn-clear" id="btn-banner-hide" title="Hide banner to inspect board">✕</button>
                 </div>
             </div>
 
@@ -215,6 +231,32 @@ export class HUD {
                 this.onVolumeChange(this.volumeLevel);
             });
         }
+
+        const btnReplay = this.container.querySelector('#btn-replay');
+        if (btnReplay) {
+            btnReplay.addEventListener('click', () => {
+                if (this._isReplaying) {
+                    this.onStopReplay();
+                } else {
+                    this.onReplay();
+                }
+            });
+        }
+
+        const btnBannerNew = this.container.querySelector('#btn-banner-new');
+        if (btnBannerNew) {
+            btnBannerNew.addEventListener('click', () => {
+                this.onNewGame();
+            });
+        }
+
+        const btnBannerHide = this.container.querySelector('#btn-banner-hide');
+        if (btnBannerHide) {
+            btnBannerHide.addEventListener('click', () => {
+                const banner = this.container.querySelector('#hud-end-banner');
+                if (banner) banner.style.display = 'none';
+            });
+        }
     }
 
     setMode(mode) {
@@ -297,6 +339,56 @@ export class HUD {
             btnMic.classList.remove('listening');
             label.textContent = 'Speak';
         }
+    }
+
+    showEndBanner(type, title, subtitle = '') {
+        this._isReplaying = false;
+        const vignette = this.container.querySelector('#viz-vignette');
+        const banner = this.container.querySelector('#hud-end-banner');
+        const titleEl = this.container.querySelector('#end-banner-title');
+        const subEl = this.container.querySelector('#end-banner-sub');
+        const replayBtn = this.container.querySelector('#btn-replay');
+        if (!banner || !vignette) return;
+
+        vignette.className = `viz-vignette ${type === 'win' ? 'win' : 'lose'}`;
+        vignette.style.display = 'block';
+        banner.className = `hud-end-banner ${type === 'win' ? 'win' : 'lose'}`;
+        banner.style.display = 'flex';
+        titleEl.textContent = title;
+        subEl.textContent = subtitle;
+        if (replayBtn) {
+            replayBtn.style.display = 'inline-flex';
+            replayBtn.textContent = '🔁 Replay';
+        }
+    }
+
+    showReplayBanner(step, total) {
+        this._isReplaying = true;
+        const vignette = this.container.querySelector('#viz-vignette');
+        const banner = this.container.querySelector('#hud-end-banner');
+        const titleEl = this.container.querySelector('#end-banner-title');
+        const subEl = this.container.querySelector('#end-banner-sub');
+        const replayBtn = this.container.querySelector('#btn-replay');
+        if (!banner || !vignette) return;
+
+        vignette.className = 'viz-vignette replay';
+        vignette.style.display = 'block';
+        banner.className = 'hud-end-banner replay';
+        banner.style.display = 'flex';
+        titleEl.textContent = '🔁 REPLAY (All Revealed)';
+        subEl.textContent = total > 0 ? `Turn ${step} of ${total}` : 'Starting state';
+        if (replayBtn) {
+            replayBtn.style.display = 'inline-flex';
+            replayBtn.textContent = '⏹ Stop';
+        }
+    }
+
+    hideEndBanner() {
+        this._isReplaying = false;
+        const vignette = this.container.querySelector('#viz-vignette');
+        const banner = this.container.querySelector('#hud-end-banner');
+        if (vignette) vignette.style.display = 'none';
+        if (banner) banner.style.display = 'none';
     }
 
     setSpeechStatus(text, options = {}) {

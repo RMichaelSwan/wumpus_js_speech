@@ -14,6 +14,12 @@ class App {
         this.context = { waitingFor: 'action' }; // 'action', 'move_room', 'shoot_rooms'
         this.sfx = new SoundFX();
 
+        // Replay state
+        this.isReplaying = false;
+        this._replayTimer = null;
+        this.lastGameRecord = null;
+        this._savedDifficultyBeforeReplay = null;
+
         // UI Components
         this.terminal = new TerminalUI(
             document.getElementById('terminal-log'),
@@ -82,6 +88,12 @@ class App {
             },
             onVolumeChange: (level) => {
                 this.sfx.setVolumeLevel(level);
+            },
+            onReplay: () => {
+                this.startReplay();
+            },
+            onStopReplay: () => {
+                this.stopReplay();
             }
         });
 
@@ -145,6 +157,14 @@ class App {
     }
 
     startNewGame(seed = undefined) {
+        this.stopReplay(false);
+        if (this._savedDifficultyBeforeReplay) {
+            this.viz.setDifficultyMode(this._savedDifficultyBeforeReplay);
+            const diffSel = document.getElementById('hud-difficulty');
+            if (diffSel) diffSel.value = this._savedDifficultyBeforeReplay;
+            this._savedDifficultyBeforeReplay = null;
+        }
+        this.hud.hideEndBanner();
         this.game = new WumpusGame({ mapName: this.currentMapName, seed });
         this.hud.clearShootTargets();
         this.hud.setMode('move');
@@ -153,6 +173,75 @@ class App {
         this.terminal.clear();
         this.terminal.print(`Starting a new game on <b>${MAP_DATA[this.currentMapName].title}</b> (Seed: ${this.game.seed})...`);
         this.syncState();
+    }
+
+    _saveLastGameRecord(outcomeTitle, outcomeSub, outcomeType) {
+        if (this.isReplaying) return;
+        this.lastGameRecord = {
+            seed: this.game.seed,
+            mapName: this.currentMapName,
+            history: JSON.parse(JSON.stringify(this.game.history)),
+            outcomeTitle,
+            outcomeSub,
+            outcomeType
+        };
+        this.hud.showEndBanner(outcomeType, outcomeTitle, outcomeSub);
+    }
+
+    startReplay() {
+        if (!this.lastGameRecord || this.isReplaying) return;
+        const rec = this.lastGameRecord;
+        this.isReplaying = true;
+        this._savedDifficultyBeforeReplay = this.viz.difficulty.getMode();
+
+        // Reset game to exact starting seed & map with tutorial (full-reveal) mode
+        this.currentMapName = rec.mapName;
+        this.game = new WumpusGame({ mapName: rec.mapName, seed: rec.seed });
+        this.viz.setDifficultyMode('tutorial');
+        this.hud.clearShootTargets();
+        this.hud.setMode('move');
+        this.terminal.clear();
+        this.terminal.print(`<b>🔁 REPLAYING GAME (Seed: ${rec.seed}) — All hazards & Wumpus revealed!</b>`);
+        this.syncState();
+        this.hud.showReplayBanner(0, rec.history.length);
+
+        let idx = 0;
+        const stepNext = () => {
+            if (!this.isReplaying) return;
+            if (idx >= rec.history.length) {
+                this.isReplaying = false;
+                this.terminal.print('<b>🔁 Replay complete.</b>');
+                this.hud.showEndBanner(rec.outcomeType, rec.outcomeTitle, `${rec.outcomeSub} (Replay finished)`);
+                return;
+            }
+            const entry = rec.history[idx];
+            idx++;
+            this.hud.showReplayBanner(idx, rec.history.length);
+            if (entry.action === 'move') {
+                this.terminal.print(`🔁 Move → Room ${entry.target}`, 'user-command');
+                this.executeMove(entry.target, { fromReplay: true });
+            } else if (entry.action === 'shoot') {
+                this.terminal.print(`🔁 Shoot → [${entry.target.join(', ')}]`, 'user-command');
+                this.executeShoot(entry.target, { fromReplay: true });
+            }
+            this._replayTimer = setTimeout(stepNext, 1150);
+        };
+
+        this._replayTimer = setTimeout(stepNext, 900);
+    }
+
+    stopReplay(showSummary = true) {
+        clearTimeout(this._replayTimer);
+        this._replayTimer = null;
+        if (!this.isReplaying) return;
+        this.isReplaying = false;
+        if (showSummary && this.lastGameRecord) {
+            this.hud.showEndBanner(
+                this.lastGameRecord.outcomeType,
+                this.lastGameRecord.outcomeTitle,
+                this.lastGameRecord.outcomeSub
+            );
+        }
     }
 
     changeMap(mapName) {
@@ -183,6 +272,7 @@ class App {
     }
 
     handleNodeSelected(roomId) {
+        if (this.isReplaying) return;
         if (this.game.status !== GameStatus.PLAYING) {
             this.terminal.print('Game is over. Click "New Game" to play again.');
             return;
@@ -200,6 +290,9 @@ class App {
     handleCommand(rawText, options = {}) {
         const fromSpeech = Boolean(options.fromSpeech);
         const cmd = CommandParser.parse(rawText, this.context);
+        if (this.isReplaying && (!cmd || cmd.type !== 'RESTART')) {
+            return;
+        }
         if (!cmd) {
             if (fromSpeech) {
                 this.hud.setSpeechStatus(`Didn't understand: "${rawText}"`, { isError: true, duration: 6000 });
@@ -234,7 +327,8 @@ class App {
         }
     }
 
-    executeMove(targetRoom) {
+    executeMove(targetRoom, options = {}) {
+        if (!options.fromReplay && this.isReplaying) return;
         if (this.game.status !== GameStatus.PLAYING) {
             this.terminal.print('Game is over. Click "New Game" to play again.');
             return;
@@ -263,11 +357,20 @@ class App {
         if (res.result === ActionResult.MET_WUMPUS) {
             setTimeout(() => this.sfx.playWumpusEat(), res.batsInvolved ? 520 : 180);
             this.terminal.printResult('TSK TSK TSK - Wumpus got you! HA HA HA - You lose!');
+            if (!options.fromReplay) {
+                this._saveLastGameRecord('GAME OVER 💀', 'The Wumpus got you!', 'lose');
+            }
         } else if (res.result === ActionResult.FELL_IN_PIT) {
             setTimeout(() => this.sfx.playPit(), res.batsInvolved ? 520 : 180);
             this.terminal.printResult('YYYIIIIEEEE . . . Fell in a pit. HA HA HA - You lose!');
+            if (!options.fromReplay) {
+                this._saveLastGameRecord('GAME OVER 💀', 'You fell into a bottomless pit.', 'lose');
+            }
         } else if (res.result === ActionResult.EXHAUSTED) {
             this.terminal.printResult('OOF! You collapse from exhaustion. HA HA HA - You lose!');
+            if (!options.fromReplay) {
+                this._saveLastGameRecord('GAME OVER 💀', 'Collapsed from exhaustion (100 moves).', 'lose');
+            }
         } else if (res.result === ActionResult.MOVE_SUCCESSFUL) {
             this.terminal.printStatus(this.game.getStatus());
         }
@@ -276,7 +379,8 @@ class App {
         this.context.waitingFor = 'action';
     }
 
-    executeShoot(roomList) {
+    executeShoot(roomList, options = {}) {
+        if (!options.fromReplay && this.isReplaying) return;
         if (this.game.status !== GameStatus.PLAYING) {
             this.terminal.print('Game is over. Click "New Game" to play again.');
             return;
@@ -301,14 +405,27 @@ class App {
 
         if (res.result === ActionResult.WUMPUS_KILLED) {
             setTimeout(() => this.sfx.playWumpusKilled(), 320);
+            setTimeout(() => this.sfx.playVictoryFanfare(), 1650);
             this.terminal.printResult(`AHA! You got the wumpus!\nHEE HEE HEE - The wumpus'll getcha next time!!\nYou got a score of ${res.score}`, true);
+            if (!options.fromReplay) {
+                this._saveLastGameRecord('YOU WIN! 🎉', `Wumpus slain! Score: ${res.score}`, 'win');
+            }
         } else if (res.result === ActionResult.SHOT_SELF) {
             this.terminal.printResult('LOOK OUT! Thunk! You shot yourself! HA HA HA - You lose!');
+            if (!options.fromReplay) {
+                this._saveLastGameRecord('GAME OVER 💀', 'You shot yourself with your own arrow!', 'lose');
+            }
         } else if (res.result === ActionResult.KILLED_BY_GROGGY_WUMPUS) {
             setTimeout(() => this.sfx.playWumpusEat(), 320);
             this.terminal.printResult('CLANG! Missed and a groggy wumpus just ate you! HA HA HA - You lose!');
+            if (!options.fromReplay) {
+                this._saveLastGameRecord('GAME OVER 💀', 'A groggy Wumpus woke up and ate you!', 'lose');
+            }
         } else if (res.result === ActionResult.OUT_OF_ARROWS) {
             this.terminal.printResult('WHIZZ! Oh no! Out of arrows. At night the ice weasels come for you... HA HA HA - You lose!');
+            if (!options.fromReplay) {
+                this._saveLastGameRecord('GAME OVER 💀', 'Out of arrows!', 'lose');
+            }
         } else if (res.result === ActionResult.WUMPUS_MISSED) {
             this.terminal.print("SWISH! The wumpus didn't like that. He may have moved to a quieter room.");
             this.terminal.printStatus(this.game.getStatus());

@@ -307,6 +307,89 @@ canvas#c {
     max-width: 100%;
 }
 
+/* End-of-game Vignette & Non-blocking Banner */
+.viz-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    transition: opacity 0.4s ease;
+}
+
+.viz-vignette.win {
+    box-shadow: inset 0 0 90px 24px rgba(16, 185, 129, 0.55), inset 0 0 180px 40px rgba(250, 204, 21, 0.25);
+}
+
+.viz-vignette.lose {
+    box-shadow: inset 0 0 95px 28px rgba(220, 38, 38, 0.65), inset 0 0 180px 50px rgba(69, 10, 10, 0.45);
+}
+
+.viz-vignette.replay {
+    box-shadow: inset 0 0 70px 14px rgba(56, 189, 248, 0.4);
+}
+
+.hud-end-banner {
+    pointer-events: auto;
+    align-self: center;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 10px 18px;
+    border-radius: 12px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    z-index: 5;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+    max-width: 92%;
+}
+
+.hud-end-banner.win {
+    background: rgba(6, 56, 36, 0.88);
+    border: 2px solid #facc15;
+}
+
+.hud-end-banner.lose {
+    background: rgba(68, 12, 18, 0.9);
+    border: 2px solid #f87171;
+}
+
+.hud-end-banner.replay {
+    background: rgba(12, 34, 58, 0.88);
+    border: 2px solid #38bdf8;
+}
+
+.end-banner-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.end-banner-title {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: #ffffff;
+}
+
+.end-banner-sub {
+    font-size: 12px;
+    color: #e2e8f0;
+}
+
+.end-banner-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-replay {
+    background: #0284c7;
+    color: #ffffff;
+    font-weight: 700;
+}
+
 /* Shoot Path Bar */
 .hud-shoot-bar {
     align-self: center;

@@ -224,106 +224,169 @@ export class SoundFX {
         thud.stop(thudT + 0.2);
     }
 
+    _makeDistortionCurve(amount = 45) {
+        const samples = 256;
+        const curve = new Float32Array(samples);
+        for (let i = 0; i < samples; i++) {
+            const x = (i * 2) / samples - 1;
+            curve[i] = ((Math.PI + amount) * x) / (Math.PI + amount * Math.abs(x));
+        }
+        return curve;
+    }
+
     /**
-     * Helper: low growly 8-bit Wumpus roar ("RAWR")
+     * Helper: vicious, distorted 8-bit Wumpus roar ("RAWR")
      */
-    _playRoarTone(startTime, startFreq, endFreq, duration, vibratoRate = 28) {
+    _playRoarTone(startTime, startFreq, endFreq, duration, vibratoRate = 32) {
         const ctx = this._ensureContext();
         if (!ctx) return;
 
-        // Growly sawtooth body
-        const osc = ctx.createOscillator();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(startFreq, startTime);
-        osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + duration);
+        // Distortion bus for ferocious guttural snarl
+        const shaper = ctx.createWaveShaper();
+        shaper.curve = this._makeDistortionCurve(55);
+        shaper.oversample = '2x';
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1150, startTime);
+        filter.frequency.exponentialRampToValueAtTime(240, startTime + duration);
+        filter.Q.setValueAtTime(3.2, startTime);
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.001, startTime);
+        gain.gain.linearRampToValueAtTime(0.28, startTime + 0.045);
+        gain.gain.setValueAtTime(0.26, startTime + duration * 0.45);
+        gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+        shaper.connect(filter);
+        filter.connect(gain);
+        gain.connect(this._out());
 
         // Vibrato LFO for monstrous rasp
         const lfo = ctx.createOscillator();
         lfo.type = 'square';
         lfo.frequency.setValueAtTime(vibratoRate, startTime);
         const lfoGain = ctx.createGain();
-        lfoGain.gain.setValueAtTime(18, startTime);
+        lfoGain.gain.setValueAtTime(24, startTime);
         lfo.connect(lfoGain);
-        lfoGain.connect(osc.frequency);
 
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(750, startTime);
-        filter.frequency.exponentialRampToValueAtTime(220, startTime + duration);
+        // Layer 3 detuned sawtooth oscillators for massive beast chord
+        const ratios = [1.0, 0.96, 1.49];
+        const oscs = ratios.map((ratio, idx) => {
+            const osc = ctx.createOscillator();
+            osc.type = idx === 2 ? 'square' : 'sawtooth';
+            osc.frequency.setValueAtTime(startFreq * ratio, startTime);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(24, endFreq * ratio), startTime + duration);
+            lfoGain.connect(osc.frequency);
+            osc.connect(shaper);
+            osc.start(startTime);
+            osc.stop(startTime + duration + 0.03);
+            return osc;
+        });
 
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.001, startTime);
-        gain.gain.linearRampToValueAtTime(0.24, startTime + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(this._out());
-
-        // Noise layer for teeth/breath grit
+        // Harsh breath/teeth snarl noise layer
         const noise = ctx.createBufferSource();
         noise.buffer = this._noiseBuffer;
         const nFilter = ctx.createBiquadFilter();
         nFilter.type = 'bandpass';
-        nFilter.frequency.setValueAtTime(420, startTime);
-        nFilter.Q.setValueAtTime(1.5, startTime);
+        nFilter.frequency.setValueAtTime(680, startTime);
+        nFilter.frequency.exponentialRampToValueAtTime(240, startTime + duration);
+        nFilter.Q.setValueAtTime(1.2, startTime);
         const nGain = ctx.createGain();
         nGain.gain.setValueAtTime(0.001, startTime);
-        nGain.gain.linearRampToValueAtTime(0.16, startTime + 0.04);
+        nGain.gain.linearRampToValueAtTime(0.22, startTime + 0.04);
         nGain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
 
         noise.connect(nFilter);
         nFilter.connect(nGain);
         nGain.connect(this._out());
 
-        osc.start(startTime);
         lfo.start(startTime);
-        noise.start(startTime, 0, duration + 0.02);
-
-        osc.stop(startTime + duration + 0.02);
-        lfo.stop(startTime + duration + 0.02);
+        noise.start(startTime, 0, duration + 0.03);
+        lfo.stop(startTime + duration + 0.03);
+        return oscs;
     }
 
     /**
-     * Wumpus eating you: low RAWR followed by panicked 8-bit AIEEE!
+     * Wumpus eating you: long vicious RAWR followed by panicked 8-bit AIEEE!
      */
     playWumpusEat() {
         const ctx = this._ensureContext();
         if (!ctx) return;
         const now = ctx.currentTime;
 
-        // 1. "RAWR!"
-        this._playRoarTone(now, 185, 72, 0.48, 30);
+        // 1. Long ferocious double-layered "RAWR!"
+        this._playRoarTone(now, 210, 62, 0.92, 34);
+        this._playRoarTone(now + 0.14, 155, 48, 0.85, 24);
 
         // 2. "AIEEE!"
-        const screamT = now + 0.42;
+        const screamT = now + 0.82;
         const osc = ctx.createOscillator();
         osc.type = 'square';
         osc.frequency.setValueAtTime(620, screamT);
-        osc.frequency.linearRampToValueAtTime(1120, screamT + 0.14);
-        osc.frequency.exponentialRampToValueAtTime(340, screamT + 0.58);
+        osc.frequency.linearRampToValueAtTime(1180, screamT + 0.16);
+        osc.frequency.exponentialRampToValueAtTime(320, screamT + 0.65);
 
         const sGain = ctx.createGain();
         sGain.gain.setValueAtTime(0.001, screamT);
-        sGain.gain.linearRampToValueAtTime(0.13, screamT + 0.03);
-        sGain.gain.exponentialRampToValueAtTime(0.001, screamT + 0.6);
+        sGain.gain.linearRampToValueAtTime(0.14, screamT + 0.03);
+        sGain.gain.exponentialRampToValueAtTime(0.001, screamT + 0.68);
 
         osc.connect(sGain);
         sGain.connect(this._out());
         osc.start(screamT);
-        osc.stop(screamT + 0.62);
+        osc.stop(screamT + 0.7);
     }
 
     /**
-     * Wumpus killed: monstrous dying roar (same rawr tone, longer & pitching down to silence)
+     * Wumpus killed: savage extended dying roar pitching down into silence
      */
     playWumpusKilled() {
         const ctx = this._ensureContext();
         if (!ctx) return;
         const now = ctx.currentTime;
 
-        // Initial sharp growl hit -> long fading downward death groan
-        this._playRoarTone(now, 195, 42, 1.05, 22);
-        this._playRoarTone(now + 0.28, 128, 32, 0.95, 14);
+        this._playRoarTone(now, 220, 48, 1.15, 28);
+        this._playRoarTone(now + 0.32, 138, 28, 1.25, 16);
+    }
+
+    /**
+     * Zelda-inspired 8-bit victory fanfare (ascending heroic arpeggio + resolved chord)
+     */
+    playVictoryFanfare() {
+        const ctx = this._ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        // Bright heroic 8-bit melody (G4 - B4 - D5 - G5 | F#5 - A5 - D6 -> triumphant G5 hold)
+        const notes = [
+            { f: 392.00, t: 0.00, d: 0.13, type: 'square', g: 0.14 },
+            { f: 493.88, t: 0.13, d: 0.13, type: 'square', g: 0.14 },
+            { f: 587.33, t: 0.26, d: 0.13, type: 'square', g: 0.15 },
+            { f: 783.99, t: 0.39, d: 0.26, type: 'square', g: 0.16 },
+            { f: 739.99, t: 0.67, d: 0.12, type: 'square', g: 0.15 },
+            { f: 880.00, t: 0.79, d: 0.12, type: 'square', g: 0.16 },
+            { f: 1174.66, t: 0.91, d: 0.72, type: 'square', g: 0.17 },
+            // Warm triangle harmony under final triumph note
+            { f: 587.33, t: 0.91, d: 0.72, type: 'triangle', g: 0.18 },
+            { f: 392.00, t: 0.91, d: 0.72, type: 'triangle', g: 0.16 }
+        ];
+
+        for (const n of notes) {
+            const osc = ctx.createOscillator();
+            osc.type = n.type;
+            osc.frequency.setValueAtTime(n.f, now + n.t);
+
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.001, now + n.t);
+            gain.gain.linearRampToValueAtTime(n.g, now + n.t + 0.015);
+            gain.gain.setValueAtTime(n.g * 0.85, now + n.t + n.d * 0.65);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+
+            osc.connect(gain);
+            gain.connect(this._out());
+            osc.start(now + n.t);
+            osc.stop(now + n.t + n.d + 0.02);
+        }
     }
 }
