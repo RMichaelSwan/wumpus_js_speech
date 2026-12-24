@@ -501,6 +501,62 @@ export class CaveGraph {
             }
         }
 
+        // Waterslide diagonals 16->20 and 18->19 span bottom-to-top across the outer polygon face:
+        // build a sharp 2-segment polygonal path over the outer rim (v=0) so it hugs the shape instead of cutting through.
+        if (this.mapData.name === 'waterslide') {
+            const key = u < v ? `${u}-${v}` : `${v}-${u}`;
+            if (key === '16-20' || key === '18-19') {
+                const mat = new THREE.MeshStandardMaterial({
+                    color: 0x334455,
+                    roughness: 0.5,
+                    metalness: 0.6,
+                    emissive: 0x0a1420,
+                    map: oneWay ? this._getArrowDecalTexture(distance * 0.55) : null
+                });
+
+                const midAngle = Math.atan2(mid.z, mid.x);
+                const outerRimR = 165; // just outside the pentagonal torus outer spine (R=122 + r=37 -> 159)
+                const elbow = new THREE.Vector3(
+                    Math.cos(midAngle) * outerRimR,
+                    0,
+                    Math.sin(midAngle) * outerRimR
+                );
+
+                // Root mesh holds the shared material so difficulty.js updates color/opacity automatically
+                const makeSeg = (a, b) => {
+                    const len = a.distanceTo(b);
+                    const seg = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, len, 10), mat);
+                    seg.position.copy(a).add(b).multiplyScalar(0.5);
+                    seg.setRotationFromQuaternion(
+                        new THREE.Quaternion().setFromUnitVectors(
+                            new THREE.Vector3(0, 1, 0),
+                            b.clone().sub(a).normalize()
+                        )
+                    );
+                    seg.renderOrder = 2;
+                    return seg;
+                };
+
+                const seg1 = makeSeg(p1, elbow);
+                const seg2 = makeSeg(elbow, p2);
+                const joint = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 10), mat);
+                joint.position.copy(elbow);
+                joint.renderOrder = 2;
+
+                // Attach seg2 and joint directly as children of seg1 (in seg1 local space)
+                // so difficulty.js updates all segments automatically via shared seg1.material
+                seg1.updateMatrix();
+                seg2.updateMatrix();
+                joint.updateMatrix();
+                const inv = new THREE.Matrix4().copy(seg1.matrix).invert();
+                seg2.applyMatrix4(inv);
+                joint.applyMatrix4(inv);
+                seg1.add(seg2);
+                seg1.add(joint);
+                return seg1;
+            }
+        }
+
         if (!isCurved) {
             geom = new THREE.CylinderGeometry(3.2, 3.2, distance, 10);
         }
