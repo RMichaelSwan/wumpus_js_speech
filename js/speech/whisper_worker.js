@@ -1,8 +1,14 @@
 /**
- * Web Worker for running local Transformers.js Whisper offline
+ * ES Module Web Worker for running local Transformers.js Whisper offline.
+ * Loaded with: new Worker('js/speech/whisper_worker.js', { type: 'module' })
  */
+import { pipeline as hfPipeline, env } from '../../vendor/transformers/transformers.min.js';
 
-let pipeline = null;
+// Skip probing local /models/ paths (avoid 404s); cache downloaded weights in browser CacheStorage
+env.allowLocalModels = false;
+env.allowRemoteModels = true;
+env.useBrowserCache = true;
+
 let transcriber = null;
 let isLoading = false;
 
@@ -18,14 +24,7 @@ self.onmessage = async (e) => {
 
         isLoading = true;
         try {
-            // Import vendored Transformers.js
-            importScripts('../../vendor/transformers/transformers.min.js');
-
-            const { pipeline: hfPipeline, env } = self.transformers;
-            // Allow remote models on first load, cached in browser IndexedDB/CacheStorage for offline
-            env.allowRemoteModels = true;
-
-            self.postMessage({ type: 'status', message: 'Loading offline Whisper model...' });
+            self.postMessage({ type: 'status', message: 'Loading Whisper-tiny.en model (first load downloads ~39MB)...' });
 
             transcriber = await hfPipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en', {
                 quantized: true,
@@ -38,28 +37,33 @@ self.onmessage = async (e) => {
             self.postMessage({ type: 'ready' });
         } catch (err) {
             isLoading = false;
-            self.postMessage({ type: 'error', error: err.message || err.toString() });
+            self.postMessage({
+                type: 'error',
+                error: err && err.message ? err.message : String(err)
+            });
         }
     }
 
     if (type === 'transcribe') {
         if (!transcriber) {
-            self.postMessage({ type: 'error', error: 'Model not initialized' });
+            self.postMessage({ type: 'error', error: 'Whisper model is not loaded yet.' });
             return;
         }
 
         try {
-            const { audio } = data; // Float32Array at 16kHz
+            const { audio } = data; // Float32Array resampled to 16kHz
             const output = await transcriber(audio, {
                 chunk_length_s: 30,
-                stride_length_s: 5,
-                language: 'english',
-                task: 'transcribe'
+                stride_length_s: 5
             });
 
-            self.postMessage({ type: 'result', text: output.text || '' });
+            const text = output && output.text ? output.text.trim() : '';
+            self.postMessage({ type: 'result', text });
         } catch (err) {
-            self.postMessage({ type: 'error', error: err.message || err.toString() });
+            self.postMessage({
+                type: 'error',
+                error: err && err.message ? err.message : String(err)
+            });
         }
     }
 };
