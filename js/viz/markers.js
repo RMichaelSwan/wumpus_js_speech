@@ -68,25 +68,66 @@ export class MarkerManager {
         torso.position.y = 12.5;
         figure.add(torso);
 
-        // Arms holding a tiny bow
-        const armGeom = new THREE.CylinderGeometry(1.5, 1.5, 8, 8);
-        const armL = new THREE.Mesh(armGeom, tunicMat);
-        armL.position.set(-6.0, 13.5, 1.2);
-        armL.rotation.z = 0.45;
-        const armR = new THREE.Mesh(armGeom, tunicMat);
-        armR.position.set(6.0, 13.5, 2.0);
-        armR.rotation.z = -0.55;
-        armR.rotation.x = -0.6;
-        figure.add(armL, armR);
+        // Arms reaching forward along +Z (facing same way as eyes)
+        const armGeom = new THREE.CylinderGeometry(1.5, 1.5, 8.5, 8);
+        const handMat = new THREE.MeshStandardMaterial({ color: 0xfbd38d, roughness: 0.6 });
+        const handGeom = new THREE.SphereGeometry(1.7, 8, 8);
 
-        // Miniature wooden bow in right hand
-        const bowGeom = new THREE.TorusGeometry(5.2, 0.7, 6, 14, Math.PI * 1.1);
-        const bowMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.6 });
+        // Left arm extended forward holding the bow handle
+        const armL = new THREE.Mesh(armGeom, tunicMat);
+        armL.position.set(-3.8, 13.8, 4.6);
+        armL.rotation.x = Math.PI / 2;
+        armL.rotation.z = -0.32;
+        figure.add(armL);
+
+        const handL = new THREE.Mesh(handGeom, handMat);
+        handL.position.set(-2.2, 13.8, 8.6);
+        figure.add(handL);
+
+        // Right arm slightly tucked forward drawing the bowstring
+        const armR = new THREE.Mesh(armGeom, tunicMat);
+        armR.position.set(4.6, 13.8, 3.2);
+        armR.rotation.x = Math.PI / 2;
+        armR.rotation.z = 0.42;
+        figure.add(armR);
+
+        const handR = new THREE.Mesh(handGeom, handMat);
+        handR.position.set(2.5, 13.8, 6.2);
+        figure.add(handR);
+
+        // Vertical wooden bow held directly in front, curving forward toward +Z
+        const bowGroup = new THREE.Group();
+        bowGroup.position.set(0, 14.0, 8.6);
+
+        const bowGeom = new THREE.TorusGeometry(6.8, 0.75, 6, 16, Math.PI);
+        const bowMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.55 });
         const bow = new THREE.Mesh(bowGeom, bowMat);
-        bow.position.set(8.2, 13.5, 4.0);
+        // Orient arc in YZ plane with belly pointing forward (+Z) and tips curving back (-Z)
         bow.rotation.y = Math.PI / 2;
-        bow.rotation.z = -0.55;
-        figure.add(bow);
+        bow.rotation.z = -Math.PI / 2;
+        bowGroup.add(bow);
+
+        // Crisp bowstring connecting the two bow tips
+        const stringGeom = new THREE.CylinderGeometry(0.22, 0.22, 13.4, 4);
+        const stringMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+        const bowString = new THREE.Mesh(stringGeom, stringMat);
+        bowString.position.set(0, 0, -0.4);
+        bowGroup.add(bowString);
+
+        // Tiny nocked arrow pointing straight forward (+Z)
+        const shaftGeom = new THREE.CylinderGeometry(0.32, 0.32, 9.0, 6);
+        const shaft = new THREE.Mesh(shaftGeom, new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        shaft.rotation.x = Math.PI / 2;
+        shaft.position.set(0, 0, 3.2);
+        bowGroup.add(shaft);
+
+        const tipGeom = new THREE.ConeGeometry(1.1, 2.8, 6);
+        const tip = new THREE.Mesh(tipGeom, new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }));
+        tip.rotation.x = Math.PI / 2;
+        tip.position.set(0, 0, 8.4);
+        bowGroup.add(tip);
+
+        figure.add(bowGroup);
 
         // Head
         const skinMat = new THREE.MeshStandardMaterial({ color: 0xfbd38d, roughness: 0.6 });
