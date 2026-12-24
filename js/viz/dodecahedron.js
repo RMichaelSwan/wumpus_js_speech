@@ -605,6 +605,7 @@ export class CaveGraph {
 
         const sprite = node.sprite;
         const { ctx, texture } = sprite.userData;
+        sprite.userData.isCurrent = Boolean(options.isCurrent);
         this._renderSpriteCanvas(ctx, roomId, options);
         texture.needsUpdate = true;
     }
@@ -625,10 +626,19 @@ export class CaveGraph {
         node.ring.visible = Boolean(active);
         node.ring.material.opacity = active ? 0.9 : 0.0;
         node.ring.material.color.setHex(color);
-        if (active) {
+
+        const isCurrent = Boolean(node.sprite.userData.isCurrent);
+        if (active && !isCurrent) {
+            // Bring room number cleanly on top of Wumpus/pit/bat models while hovered
+            node.sprite.material.depthTest = false;
+            node.sprite.renderOrder = 10;
             node.sprite.material.opacity = 1.0;
-        } else if (node.sprite.userData.baseOpacity !== undefined) {
-            node.sprite.material.opacity = node.sprite.userData.baseOpacity;
+        } else {
+            node.sprite.material.depthTest = true;
+            node.sprite.renderOrder = 1;
+            if (node.sprite.userData.baseOpacity !== undefined) {
+                node.sprite.material.opacity = node.sprite.userData.baseOpacity;
+            }
         }
         const scale = active ? 1.15 : 1.0;
         node.group.scale.set(scale, scale, scale);
