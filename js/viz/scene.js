@@ -225,21 +225,33 @@ export class WumpusViz {
         dom.addEventListener('pointermove', onPointerMove, { passive: true });
         dom.addEventListener('pointerup', onPointerUp, { passive: true });
 
-        // Blender-style turntable orbit via middle-mouse drag (linear dx/dy quaternion rotation, no circle tracing)
-        // plus two-finger twist roll on touchscreens.
+        // Middle-mouse drag: Player-centered orbit (pivots camera around the player's room,
+        // distinct from left-click orbiting the cave center). Two-finger twist rolls the view.
         let isRolling = false;
         let prevMouse = { x: 0, y: 0 };
         let prevTouchAngle = null;
 
-        const applyBlenderOrbit = (dx, dy, speed = 0.0075) => {
+        const applyPlayerOrbit = (dx, dy, speed = 0.0075) => {
             if (!dx && !dy) return;
-            const camDir = this.camera.position.clone().normalize();
+            const pivot = new THREE.Vector3();
+            this.markers.playerMesh.getWorldPosition(pivot);
+
+            const offset = this.camera.position.clone().sub(pivot);
+            const camDir = offset.clone().normalize();
             const camRight = new THREE.Vector3().crossVectors(this.camera.up, camDir).normalize();
+            if (camRight.lengthSq() < 1e-4) camRight.set(1, 0, 0);
             const camUp = new THREE.Vector3().crossVectors(camDir, camRight).normalize();
 
-            const qYaw = new THREE.Quaternion().setFromAxisAngle(camUp, dx * speed);
+            const qYaw = new THREE.Quaternion().setFromAxisAngle(camUp, -dx * speed);
             const qPitch = new THREE.Quaternion().setFromAxisAngle(camRight, dy * speed);
-            this.worldGroup.quaternion.premultiply(qYaw).premultiply(qPitch).normalize();
+            offset.applyQuaternion(qYaw).applyQuaternion(qPitch);
+
+            this.camera.position.copy(pivot).add(offset);
+            this.camera.lookAt(pivot);
+            if (this.controls) {
+                this.controls.target.copy(pivot);
+                this.controls.update();
+            }
             this.cameraAnimation = null;
         };
 
@@ -267,7 +279,7 @@ export class WumpusViz {
             const dx = e.clientX - prevMouse.x;
             const dy = e.clientY - prevMouse.y;
             prevMouse = { x: e.clientX, y: e.clientY };
-            applyBlenderOrbit(dx, dy, 0.0075);
+            applyPlayerOrbit(dx, dy, 0.0075);
         });
 
         window.addEventListener('mouseup', (e) => {
