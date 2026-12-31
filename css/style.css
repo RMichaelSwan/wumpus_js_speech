@@ -683,22 +683,36 @@ canvas#c {
         align-items: stretch;
     }
 
+    /* Keep collapsed top bar strictly 1 single row */
     .hud-stats {
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         justify-content: space-between;
-        gap: 4px;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+        overflow: hidden;
     }
 
     .hud-sensory-badges {
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         gap: 4px;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .hud-badge,
+    .sense-pill,
+    .btn-menu-toggle {
+        flex-shrink: 0;
+        white-space: nowrap;
     }
 
     .btn-menu-toggle {
         display: inline-flex;
+        margin-left: auto;
     }
 
-    /* Collapse secondary settings & extra speech selectors by default on mobile */
+    /* Collapse secondary settings & all bottom extras into the Menu toggle on mobile */
     .hud-settings,
     .hud-extra-control {
         display: none !important;
@@ -712,7 +726,7 @@ canvas#c {
     }
 
     .hud-overlay.controls-expanded .hud-extra-control {
-        display: inline-flex !important;
+        display: flex !important;
     }
 
     .hud-slider-wrap {
@@ -753,7 +767,7 @@ canvas#c {
     }
 
     .hud-bottom-bar {
-        padding: 8px;
+        padding: 6px 8px;
         gap: 6px;
         flex-direction: column;
         align-items: stretch;
@@ -763,8 +777,13 @@ canvas#c {
     .hud-speech,
     .hud-system {
         width: 100%;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         gap: 6px;
+    }
+
+    .hud-overlay.controls-expanded .hud-speech,
+    .hud-overlay.controls-expanded .hud-system {
+        flex-wrap: wrap;
     }
 
     .hud-actions .btn,
@@ -796,5 +815,12 @@ canvas#c {
         padding: 8px 10px;
         font-size: 12px;
         white-space: nowrap;
+    }
+}
+
+@media (max-width: 480px) {
+    /* Hide moves badge on narrow phones so the top bar stays strictly 1 single row */
+    .moves-badge {
+        display: none;
     }
 }

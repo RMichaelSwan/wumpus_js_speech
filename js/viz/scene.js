@@ -33,8 +33,8 @@ export class WumpusViz {
             this.controls.minDistance = 150;
             this.controls.maxDistance = 650;
             this.controls.rotateSpeed = 0.8;
-            // Allow rotating camera around the current orbit point with middle mouse button too
-            this.controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE;
+            // Disable OrbitControls middle-button action so our custom view-axis yaw/roll handler runs
+            this.controls.mouseButtons.MIDDLE = null;
         } catch (err) {
             console.warn('WebGL initialization failed:', err);
             this.isSupported = false;
@@ -224,6 +224,78 @@ export class WumpusViz {
         dom.addEventListener('pointerdown', onPointerDown, { passive: true });
         dom.addEventListener('pointermove', onPointerMove, { passive: true });
         dom.addEventListener('pointerup', onPointerUp, { passive: true });
+
+        // Custom middle-mouse drag & two-finger touch twist -> yaw/roll worldGroup around view axis
+        let isRolling = false;
+        let rollPivot = { x: 0, y: 0 };
+        let prevRollAngle = 0;
+        let prevTouchAngle = null;
+
+        const applyViewRoll = (deltaAngle) => {
+            if (!Number.isFinite(deltaAngle) || Math.abs(deltaAngle) < 1e-5) return;
+            const viewAxis = this.camera.position.clone().normalize();
+            const qRoll = new THREE.Quaternion().setFromAxisAngle(viewAxis, deltaAngle);
+            this.worldGroup.quaternion.premultiply(qRoll);
+            this.cameraAnimation = null;
+        };
+
+        dom.addEventListener('mousedown', (e) => {
+            if (e.button === 1) {
+                e.preventDefault();
+                isRolling = true;
+                this.cameraAnimation = null;
+                // Orbit/roll around the canvas center relative to the pressed drag path
+                const rect = dom.getBoundingClientRect();
+                rollPivot = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
+                prevRollAngle = Math.atan2(e.clientY - rollPivot.y, e.clientX - rollPivot.x);
+                dom.style.cursor = 'grabbing';
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isRolling) return;
+            const angle = Math.atan2(e.clientY - rollPivot.y, e.clientX - rollPivot.x);
+            let delta = angle - prevRollAngle;
+            if (delta > Math.PI) delta -= 2 * Math.PI;
+            if (delta < -Math.PI) delta += 2 * Math.PI;
+            prevRollAngle = angle;
+            applyViewRoll(-delta);
+        });
+
+        window.addEventListener('mouseup', (e) => {
+            if (isRolling && e.button === 1) {
+                isRolling = false;
+                dom.style.cursor = 'default';
+            }
+        });
+
+        dom.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2) {
+                const dx = e.touches[1].clientX - e.touches[0].clientX;
+                const dy = e.touches[1].clientY - e.touches[0].clientY;
+                prevTouchAngle = Math.atan2(dy, dx);
+                this.cameraAnimation = null;
+            }
+        }, { passive: true });
+
+        dom.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 2 && prevTouchAngle !== null) {
+                const dx = e.touches[1].clientX - e.touches[0].clientX;
+                const dy = e.touches[1].clientY - e.touches[0].clientY;
+                const angle = Math.atan2(dy, dx);
+                let delta = angle - prevTouchAngle;
+                if (delta > Math.PI) delta -= 2 * Math.PI;
+                if (delta < -Math.PI) delta += 2 * Math.PI;
+                prevTouchAngle = angle;
+                applyViewRoll(-delta);
+            }
+        }, { passive: true });
+
+        dom.addEventListener('touchend', (e) => {
+            if (e.touches.length < 2) {
+                prevTouchAngle = null;
+            }
+        }, { passive: true });
     }
 
     _getAspectZoomScale() {

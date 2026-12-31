@@ -35,15 +35,14 @@ export class HUD {
         this.container.innerHTML = `
             <div class="hud-top-bar">
                 <div class="hud-stats">
-                    <span class="hud-badge room-badge" id="hud-room">Room --</span>
                     <span class="hud-badge arrows-badge" id="hud-arrows">🏹 5</span>
                     <span class="hud-badge moves-badge" id="hud-moves">Moves: 0</span>
+                    <div class="hud-sensory-badges" id="hud-sensory">
+                        <span class="sense-pill draft-pill" id="pill-draft" style="display:none;">💨 Draft</span>
+                        <span class="sense-pill bats-pill" id="pill-bats" style="display:none;">🦇 Bats</span>
+                        <span class="sense-pill smell-pill" id="pill-smell" style="display:none;">🦨 Wumpus</span>
+                    </div>
                     <button class="btn btn-menu-toggle" id="btn-menu-toggle" title="Show/Hide Settings">⚙️ Menu</button>
-                </div>
-                <div class="hud-sensory-badges" id="hud-sensory">
-                    <span class="sense-pill draft-pill" id="pill-draft" style="display:none;">💨 Draft</span>
-                    <span class="sense-pill bats-pill" id="pill-bats" style="display:none;">🦇 Bats</span>
-                    <span class="sense-pill smell-pill" id="pill-smell" style="display:none;">🦨 Wumpus</span>
                 </div>
                 <div class="hud-settings" id="hud-settings">
                     <select id="hud-theme" class="hud-select" title="Cave Visual Theme">
@@ -101,17 +100,17 @@ export class HUD {
                     <button class="btn btn-mode" id="btn-mode-shoot">Shoot</button>
                 </div>
 
-                <div class="hud-speech">
+                <div class="hud-speech hud-extra-control">
                     <button class="btn btn-mic" id="btn-mic" title="Voice Command">
                         <span class="mic-icon">🎙️</span>
                         <span class="mic-label" id="mic-label">Speak</span>
                     </button>
-                    <button class="btn btn-auto-listen hud-extra-control" id="btn-auto-listen" title="Continuously listen after pressing Speak once">Auto: OFF</button>
-                    <select id="hud-stt-engine" class="hud-select hud-extra-control" title="Speech Recognition Engine">
+                    <button class="btn btn-auto-listen" id="btn-auto-listen" title="Continuously listen after pressing Speak once">Auto: OFF</button>
+                    <select id="hud-stt-engine" class="hud-select" title="Speech Recognition Engine">
                         <option value="web_speech" selected>Web Speech (Default)</option>
                         <option value="whisper_offline">Local Whisper (~39MB)</option>
                     </select>
-                    <select id="hud-mic-select" class="hud-select hud-extra-control" title="Select Microphone (for Local Whisper)">
+                    <select id="hud-mic-select" class="hud-select" title="Select Microphone (for Local Whisper)">
                         <option value="">Mic: Default</option>
                     </select>
                 </div>
@@ -120,7 +119,7 @@ export class HUD {
                     <span class="hud-speech-status" id="speech-status"></span>
                 </div>
 
-                <div class="hud-system">
+                <div class="hud-system hud-extra-control">
                     <select id="hud-volume" class="hud-select hud-volume-select" title="Sound Effects Volume">
                         <option value="high">🔊 High</option>
                         <option value="med" selected>🔉 Med</option>
@@ -325,9 +324,10 @@ export class HUD {
     }
 
     updateStats(status) {
-        this.container.querySelector('#hud-room').textContent = `Room ${status.hunter}`;
-        this.container.querySelector('#hud-arrows').textContent = `🏹 ${status.arrows}`;
-        this.container.querySelector('#hud-moves').textContent = `Moves: ${status.moves}`;
+        const arrowsEl = this.container.querySelector('#hud-arrows');
+        const movesEl = this.container.querySelector('#hud-moves');
+        if (arrowsEl) arrowsEl.textContent = `🏹 ${status.arrows}`;
+        if (movesEl) movesEl.textContent = `Moves: ${status.moves}`;
 
         this.container.querySelector('#pill-draft').style.display = status.nearPit ? 'inline-flex' : 'none';
         this.container.querySelector('#pill-bats').style.display = status.nearBats ? 'inline-flex' : 'none';
