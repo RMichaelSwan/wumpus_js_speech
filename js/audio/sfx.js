@@ -15,24 +15,31 @@ export class SoundFX {
         this.ctx = null;
         this.masterGain = null;
         this._noiseBuffer = null;
-        this._voices = [];
-        this._activeUtterances = [];
+        this._voiceBuffers = new Map();
+        this._voiceLoading = false;
+        this._voiceClipMap = {
+            draft: 'assets/audio/draft.mp3',
+            bats: 'assets/audio/bats.mp3',
+            wumpus: 'assets/audio/wumpus.mp3'
+        };
+    }
 
-        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-            const loadVoices = () => {
-                try {
-                    this._voices = window.speechSynthesis.getVoices() || [];
-                } catch (e) {
-                    this._voices = [];
-                }
-            };
-            loadVoices();
-            if (window.speechSynthesis.addEventListener) {
-                window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
-            } else {
-                window.speechSynthesis.onvoiceschanged = loadVoices;
+    async _preloadVoiceClips() {
+        if (this._voiceLoading || !this.ctx) return;
+        this._voiceLoading = true;
+        for (const [key, url] of Object.entries(this._voiceClipMap)) {
+            if (this._voiceBuffers.has(key)) continue;
+            try {
+                const resp = await fetch(url);
+                if (!resp.ok) continue;
+                const arr = await resp.arrayBuffer();
+                const decoded = await this.ctx.decodeAudioData(arr);
+                this._voiceBuffers.set(key, decoded);
+            } catch (err) {
+                console.warn(`Could not preload voice clip ${url}:`, err);
             }
         }
+        this._voiceLoading = false;
     }
 
     _ensureContext() {
@@ -44,6 +51,7 @@ export class SoundFX {
             this.masterGain = this.ctx.createGain();
             this.masterGain.gain.value = VOLUME_LEVELS[this.volumeLevel];
             this.masterGain.connect(this.ctx.destination);
+            this._preloadVoiceClips();
         }
         if (this.ctx.state === 'suspended') {
             this.ctx.resume().catch(() => {});
@@ -449,56 +457,57 @@ export class SoundFX {
     }
 
     /**
-     * Speak a short warning phrase using a cartoonish male voice via Web Speech Synthesis
-     * (built-in offline OS voices, respects master volume level).
-     * Holds a reference to utterances so Chromium doesn't GC them mid-sentence.
+     * Play a pregenerated static offline voice warning clip ('draft' | 'bats' | 'wumpus').
+     * Routed through the Web Audio master GainNode so it respects High/Med/Low/Mute volume.
      */
-    speakWarning(text, { clearQueue = false } = {}) {
+    async playWarningClip(key) {
         if (!this.enabled || this.volumeLevel === 'mute') return;
-        if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-            console.warn('SpeechSynthesis not supported in this browser.');
-            return;
-        }
-        try {
-            const synth = window.speechSynthesis;
-            if (clearQueue) synth.cancel();
-            if (synth.paused) synth.resume();
+        const url = this._voiceClipMap[key];
+        if (!url) return;
 
-            const utter = new SpeechSynthesisUtterance(text);
-            utter.lang = 'en-US';
-            utter.volume = Math.min(1, VOLUME_LEVELS[this.volumeLevel] * 1.15);
-            utter.pitch = 0.78;  // deeper cartoonish male pitch
-            utter.rate = 1.04;   // slightly snappy comic delivery
-
-            const voices = (this._voices && this._voices.length > 0)
-                ? this._voices
-                : (synth.getVoices ? synth.getVoices() : []);
-            const maleMatch = voices.find(v =>
-                /en/i.test(v.lang) &&
-                /(male|david|mark|daniel|george|fred|alex|google uk english male|bruce|ralph|thomas|guy)/i.test(v.name)
-            );
-            const englishMatch = voices.find(v => /en/i.test(v.lang));
-            if (maleMatch) utter.voice = maleMatch;
-            else if (englishMatch) utter.voice = englishMatch;
-            else if (voices.length === 0) {
-                console.warn('No SpeechSynthesis voices available on this system/browser for:', text);
+        const ctx = this._ensureContext();
+        if (ctx) {
+            if (!this._voiceBuffers.has(key)) {
+                try {
+                    const resp = await fetch(url);
+                    if (resp.ok) {
+                        const arr = await resp.arrayBuffer();
+                        const decoded = await ctx.decodeAudioData(arr);
+                        this._voiceBuffers.set(key, decoded);
+                    }
+                } catch (err) {
+                    console.warn(`Voice clip decode failed for ${key}:`, err);
+                }
             }
 
-            // Retain utterance reference until finished to prevent Chromium GC cutoff
-            this._activeUtterances.push(utter);
-            const cleanup = () => {
-                this._activeUtterances = this._activeUtterances.filter(u => u !== utter);
-            };
-            utter.onend = cleanup;
-            utter.onerror = (e) => {
-                console.warn('SpeechSynthesis error:', e && e.error ? e.error : e);
-                cleanup();
-            };
-
-            synth.speak(utter);
-        } catch (err) {
-            console.warn('SpeechSynthesis failed:', err);
+            const buffer = this._voiceBuffers.get(key);
+            if (buffer) {
+                const src = ctx.createBufferSource();
+                src.buffer = buffer;
+                const boost = ctx.createGain();
+                boost.gain.value = 1.25;
+                src.connect(boost);
+                boost.connect(this._out());
+                src.start(ctx.currentTime);
+                return;
+            }
         }
+
+        // Simple HTMLAudioElement fallback
+        try {
+            const audio = new Audio(url);
+            audio.volume = Math.min(1, VOLUME_LEVELS[this.volumeLevel]);
+            audio.play().catch(() => {});
+        } catch (err) {
+            console.warn(`Fallback audio playback failed for ${key}:`, err);
+        }
+    }
+
+    speakWarning(text) {
+        const t = String(text || '').toLowerCase();
+        if (t.includes('draft')) return this.playWarningClip('draft');
+        if (t.includes('bat')) return this.playWarningClip('bats');
+        if (t.includes('wumpus')) return this.playWarningClip('wumpus');
     }
 
     /**

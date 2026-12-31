@@ -341,25 +341,19 @@ class App {
     _playSenseEffects(status, startDelayMs = 420) {
         if (!status) return;
         let delay = startDelayMs;
-        let isFirstVoice = true;
         if (status.nearPit) {
-            const clearQueue = isFirstVoice;
-            isFirstVoice = false;
             setTimeout(() => this.sfx.playSenseDraft(), delay);
-            setTimeout(() => this.sfx.speakWarning('I hear a draft!', { clearQueue }), delay + 950);
-            delay += 1700;
+            setTimeout(() => this.sfx.playWarningClip('draft'), delay + 900);
+            delay += 2100;
         }
         if (status.nearBats) {
-            const clearQueue = isFirstVoice;
-            isFirstVoice = false;
             setTimeout(() => this.sfx.playSenseBats(), delay);
-            setTimeout(() => this.sfx.speakWarning('I hear bats!', { clearQueue }), delay + 420);
-            delay += 1200;
+            setTimeout(() => this.sfx.playWarningClip('bats'), delay + 420);
+            delay += 1500;
         }
         if (status.nearWumpus) {
-            const clearQueue = isFirstVoice;
             setTimeout(() => this.sfx.playSenseWumpus(), delay);
-            setTimeout(() => this.sfx.speakWarning('I smell a wumpus!', { clearQueue }), delay + 520);
+            setTimeout(() => this.sfx.playWarningClip('wumpus'), delay + 520);
         }
     }
 

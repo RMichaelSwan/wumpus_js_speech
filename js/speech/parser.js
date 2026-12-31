@@ -13,7 +13,7 @@ const NUMBER_WORDS = {
     'seven': 7,
     'eight': 8, 'ate': 8, 'aid': 8,
     'nine': 9, 'niner': 9, 'nein': 9, 'mine': 9,
-    'ten': 10, 'tin': 10, 'then': 10,
+    'ten': 10, 'tin': 10, 'then': 10, 'tan': 10,
     'eleven': 11,
     'twelve': 12,
     'thirteen': 13,
@@ -69,10 +69,14 @@ export class CommandParser {
 
         const extractedNumbers = CommandParser.extractNumbers(cleaned);
 
-        // Move phrase (e.g. "move to six", "go over to room 10", "move one zero")
+        // Move phrase (e.g. "move to six", "go over to room 10", "move tan", "move to" -> 2)
         if (hasMoveIntent && !hasShootIntent) {
             if (extractedNumbers.length > 0) {
                 return { type: 'MOVE', room: extractedNumbers[0] };
+            }
+            // If user said just "move to" / "go to" (homophone for "two") with no following number, move to room 2
+            if (/\b(move|moving|go|going|walk|head|travel|step|enter|visit)\s+to$/.test(cleaned)) {
+                return { type: 'MOVE', room: 2 };
             }
             return { type: 'SELECT_MOVE' };
         }
