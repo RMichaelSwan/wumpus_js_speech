@@ -138,6 +138,10 @@ export class WumpusViz {
 
         const onPointerDown = (e) => {
             this.cameraAnimation = null; // Yield to user manual orbit
+            if (e.button === 0 && this.controls) {
+                // Ensure left-click always orbits around cave center (0, 0, 0)
+                this.controls.target.set(0, 0, 0);
+            }
             const p = getPointerPos(e);
             this._dragStartPos.set(p.rawX, p.rawY);
             this._isDragging = false;
@@ -225,32 +229,24 @@ export class WumpusViz {
         dom.addEventListener('pointermove', onPointerMove, { passive: true });
         dom.addEventListener('pointerup', onPointerUp, { passive: true });
 
-        // Middle-mouse drag: Player-centered orbit (pivots camera around the player's room,
-        // distinct from left-click orbiting the cave center). Two-finger twist rolls the view.
+        // Middle-mouse drag: locked strictly to rotating around the "Z" axis (outward normal)
+        // at the origin of the player's current room. Left-click orbits cave center (0, 0, 0).
         let isRolling = false;
-        let prevMouse = { x: 0, y: 0 };
+        let prevMouseX = 0;
         let prevTouchAngle = null;
 
-        const applyPlayerOrbit = (dx, dy, speed = 0.0075) => {
-            if (!dx && !dy) return;
-            const pivot = new THREE.Vector3();
-            this.markers.playerMesh.getWorldPosition(pivot);
+        const applyPlayerZSpin = (dx, speed = 0.008) => {
+            if (!dx) return;
+            // Player mesh +Z is aligned to its room's local outward normal by orientOutward()
+            const playerZAxis = new THREE.Vector3(0, 0, 1)
+                .applyQuaternion(this.markers.playerMesh.quaternion)
+                .applyQuaternion(this.worldGroup.quaternion)
+                .normalize();
 
-            const offset = this.camera.position.clone().sub(pivot);
-            const camDir = offset.clone().normalize();
-            const camRight = new THREE.Vector3().crossVectors(this.camera.up, camDir).normalize();
-            if (camRight.lengthSq() < 1e-4) camRight.set(1, 0, 0);
-            const camUp = new THREE.Vector3().crossVectors(camDir, camRight).normalize();
-
-            const qYaw = new THREE.Quaternion().setFromAxisAngle(camUp, -dx * speed);
-            const qPitch = new THREE.Quaternion().setFromAxisAngle(camRight, dy * speed);
-            offset.applyQuaternion(qYaw).applyQuaternion(qPitch);
-
-            this.camera.position.copy(pivot).add(offset);
-            this.camera.lookAt(pivot);
+            const qSpin = new THREE.Quaternion().setFromAxisAngle(playerZAxis, dx * speed);
+            this.worldGroup.quaternion.premultiply(qSpin).normalize();
             if (this.controls) {
-                this.controls.target.copy(pivot);
-                this.controls.update();
+                this.controls.target.set(0, 0, 0);
             }
             this.cameraAnimation = null;
         };
@@ -269,17 +265,16 @@ export class WumpusViz {
                 e.preventDefault();
                 isRolling = true;
                 this.cameraAnimation = null;
-                prevMouse = { x: e.clientX, y: e.clientY };
+                prevMouseX = e.clientX;
                 dom.style.cursor = 'grabbing';
             }
         });
 
         window.addEventListener('mousemove', (e) => {
             if (!isRolling) return;
-            const dx = e.clientX - prevMouse.x;
-            const dy = e.clientY - prevMouse.y;
-            prevMouse = { x: e.clientX, y: e.clientY };
-            applyPlayerOrbit(dx, dy, 0.0075);
+            const dx = e.clientX - prevMouseX;
+            prevMouseX = e.clientX;
+            applyPlayerZSpin(dx, 0.008);
         });
 
         window.addEventListener('mouseup', (e) => {
