@@ -21,7 +21,8 @@ export class SoundFX {
             draft: 'assets/audio/draft.wav',
             bats: 'assets/audio/bats.wav',
             wumpus: 'assets/audio/wumpus.wav',
-            woohoo: 'assets/audio/woohoo.wav'
+            woohoo: 'assets/audio/woohoo.wav',
+            shouldHaveKnown: 'assets/audio/should_have_known.wav'
         };
     }
 
@@ -509,6 +510,80 @@ export class SoundFX {
         if (t.includes('draft')) return this.playWarningClip('draft');
         if (t.includes('bat')) return this.playWarningClip('bats');
         if (t.includes('wumpus')) return this.playWarningClip('wumpus');
+    }
+
+    /**
+     * Shot yourself: punchy arrow thud followed by a descending 8-bit character groan
+     */
+    playShotSelf() {
+        const ctx = this._ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        // 1. Arrow THUD!
+        const thudOsc = ctx.createOscillator();
+        thudOsc.type = 'square';
+        thudOsc.frequency.setValueAtTime(190, now);
+        thudOsc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+
+        const thudGain = ctx.createGain();
+        thudGain.gain.setValueAtTime(0.32, now);
+        thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+        thudOsc.connect(thudGain);
+        thudGain.connect(this._out());
+        thudOsc.start(now);
+        thudOsc.stop(now + 0.18);
+
+        // Short wood/meat impact noise burst
+        const impact = ctx.createBufferSource();
+        impact.buffer = this._noiseBuffer;
+        const iFilter = ctx.createBiquadFilter();
+        iFilter.type = 'lowpass';
+        iFilter.frequency.setValueAtTime(950, now);
+        const iGain = ctx.createGain();
+        iGain.gain.setValueAtTime(0.26, now);
+        iGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        impact.connect(iFilter);
+        iFilter.connect(iGain);
+        iGain.connect(this._out());
+        impact.start(now, 0, 0.12);
+
+        // 2. Character groan ("uughh...")
+        const gT = now + 0.24;
+        const groanDur = 0.72;
+        const groanOsc = ctx.createOscillator();
+        groanOsc.type = 'sawtooth';
+        groanOsc.frequency.setValueAtTime(245, gT);
+        groanOsc.frequency.exponentialRampToValueAtTime(98, gT + groanDur);
+
+        const gLfo = ctx.createOscillator();
+        gLfo.type = 'sine';
+        gLfo.frequency.setValueAtTime(6.5, gT);
+        const gLfoGain = ctx.createGain();
+        gLfoGain.gain.setValueAtTime(10, gT);
+        gLfo.connect(gLfoGain);
+        gLfoGain.connect(groanOsc.frequency);
+
+        const gFilter = ctx.createBiquadFilter();
+        gFilter.type = 'lowpass';
+        gFilter.frequency.setValueAtTime(520, gT);
+        gFilter.frequency.exponentialRampToValueAtTime(190, gT + groanDur);
+
+        const gGain = ctx.createGain();
+        gGain.gain.setValueAtTime(0.001, gT);
+        gGain.gain.linearRampToValueAtTime(0.22, gT + 0.08);
+        gGain.gain.setValueAtTime(0.18, gT + groanDur * 0.55);
+        gGain.gain.exponentialRampToValueAtTime(0.001, gT + groanDur);
+
+        groanOsc.connect(gFilter);
+        gFilter.connect(gGain);
+        gGain.connect(this._out());
+
+        groanOsc.start(gT);
+        gLfo.start(gT);
+        groanOsc.stop(gT + groanDur + 0.03);
+        gLfo.stop(gT + groanDur + 0.03);
     }
 
     /**

@@ -448,6 +448,8 @@ class App {
                 this._saveLastGameRecord('YOU WIN! 🎉', `Wumpus slain! Score: ${res.score}`, 'win');
             }
         } else if (res.result === ActionResult.SHOT_SELF) {
+            setTimeout(() => this.sfx.playShotSelf(), 300);
+            setTimeout(() => this.sfx.playWarningClip('shouldHaveKnown'), 1350);
             this.terminal.printResult('LOOK OUT! Thunk! You shot yourself! HA HA HA - You lose!');
             if (!options.fromReplay) {
                 this._saveLastGameRecord('GAME OVER 💀', 'You shot yourself with your own arrow!', 'lose');
