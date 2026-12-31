@@ -231,10 +231,12 @@ export class WumpusViz {
         let prevRollAngle = 0;
         let prevTouchAngle = null;
 
-        const applyViewRoll = (deltaAngle) => {
+        const applyViewRoll = (deltaAngle, sensitivity = 0.45) => {
             if (!Number.isFinite(deltaAngle) || Math.abs(deltaAngle) < 1e-5) return;
+            // Clamp per-event jump & apply gentle sensitivity so rolling around map center feels controlled
+            const clamped = Math.max(-0.15, Math.min(0.15, deltaAngle)) * sensitivity;
             const viewAxis = this.camera.position.clone().normalize();
-            const qRoll = new THREE.Quaternion().setFromAxisAngle(viewAxis, deltaAngle);
+            const qRoll = new THREE.Quaternion().setFromAxisAngle(viewAxis, clamped);
             this.worldGroup.quaternion.premultiply(qRoll);
             this.cameraAnimation = null;
         };
@@ -244,7 +246,7 @@ export class WumpusViz {
                 e.preventDefault();
                 isRolling = true;
                 this.cameraAnimation = null;
-                // Orbit/roll around the canvas center relative to the pressed drag path
+                // Always roll around the center of the map (canvas center)
                 const rect = dom.getBoundingClientRect();
                 rollPivot = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
                 prevRollAngle = Math.atan2(e.clientY - rollPivot.y, e.clientX - rollPivot.x);
@@ -254,12 +256,15 @@ export class WumpusViz {
 
         window.addEventListener('mousemove', (e) => {
             if (!isRolling) return;
-            const angle = Math.atan2(e.clientY - rollPivot.y, e.clientX - rollPivot.x);
+            const dx = e.clientX - rollPivot.x;
+            const dy = e.clientY - rollPivot.y;
+            if (Math.hypot(dx, dy) < 12) return; // deadzone near map center to prevent angle spikes
+            const angle = Math.atan2(dy, dx);
             let delta = angle - prevRollAngle;
             if (delta > Math.PI) delta -= 2 * Math.PI;
             if (delta < -Math.PI) delta += 2 * Math.PI;
             prevRollAngle = angle;
-            applyViewRoll(-delta);
+            applyViewRoll(-delta, 0.45);
         });
 
         window.addEventListener('mouseup', (e) => {
@@ -287,7 +292,7 @@ export class WumpusViz {
                 if (delta > Math.PI) delta -= 2 * Math.PI;
                 if (delta < -Math.PI) delta += 2 * Math.PI;
                 prevTouchAngle = angle;
-                applyViewRoll(-delta);
+                applyViewRoll(-delta, 0.6);
             }
         }, { passive: true });
 
