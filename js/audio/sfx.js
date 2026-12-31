@@ -20,7 +20,8 @@ export class SoundFX {
         this._voiceClipMap = {
             draft: 'assets/audio/draft.wav',
             bats: 'assets/audio/bats.wav',
-            wumpus: 'assets/audio/wumpus.wav'
+            wumpus: 'assets/audio/wumpus.wav',
+            woohoo: 'assets/audio/woohoo.wav'
         };
     }
 

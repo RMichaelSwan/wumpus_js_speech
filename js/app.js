@@ -442,6 +442,7 @@ class App {
         if (res.result === ActionResult.WUMPUS_KILLED) {
             setTimeout(() => this.sfx.playWumpusKilled(), 320);
             setTimeout(() => this.sfx.playVictoryFanfare(), 1650);
+            setTimeout(() => this.sfx.playWarningClip('woohoo'), 2950);
             this.terminal.printResult(`AHA! You got the wumpus!\nHEE HEE HEE - The wumpus'll getcha next time!!\nYou got a score of ${res.score}`, true);
             if (!options.fromReplay) {
                 this._saveLastGameRecord('YOU WIN! 🎉', `Wumpus slain! Score: ${res.score}`, 'win');
