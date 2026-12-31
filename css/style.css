@@ -307,6 +307,171 @@ canvas#c {
     max-width: 100%;
 }
 
+/* Startup Modal Popup */
+.startup-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 10, 16, 0.78);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 60;
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.startup-modal {
+    width: 100%;
+    max-width: 420px;
+    background: #0f1722;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    border-radius: 16px;
+    padding: 24px 22px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    text-align: center;
+}
+
+.startup-title {
+    font-size: 24px;
+    font-weight: 800;
+    color: #f8fafc;
+    letter-spacing: 0.5px;
+}
+
+.startup-subtitle {
+    font-size: 13px;
+    color: #94a3b8;
+    line-height: 1.5;
+}
+
+.startup-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.startup-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #38bdf8;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+}
+
+.startup-select {
+    width: 100%;
+    background: #172130;
+    color: #f1f5f9;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
+}
+
+.startup-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.startup-actions .btn {
+    flex: 1 1 0;
+    justify-content: center;
+    padding: 12px 14px;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.btn-startup-play {
+    background: #10b981;
+    color: #052e16;
+}
+
+.btn-startup-play:hover {
+    background: #34d399;
+}
+
+.btn-startup-tutorial {
+    background: #0284c7;
+    color: #ffffff;
+}
+
+.btn-startup-tutorial:hover {
+    background: #38bdf8;
+    color: #082f49;
+}
+
+/* Guided Interactive Tutorial Banner & Pulsing Highlight */
+.hud-tutorial-banner {
+    pointer-events: auto;
+    align-self: center;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    max-width: 94%;
+    background: rgba(12, 28, 48, 0.92);
+    border: 2px solid #facc15;
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin-top: 8px;
+    margin-bottom: auto;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+    z-index: 20;
+}
+
+.tutorial-banner-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tutorial-step-pill {
+    display: inline-block;
+    align-self: flex-start;
+    background: #facc15;
+    color: #0f172a;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    text-transform: uppercase;
+}
+
+.tutorial-text {
+    font-size: 13px;
+    line-height: 1.45;
+    color: #f1f5f9;
+}
+
+.btn-tutorial-exit {
+    flex-shrink: 0;
+    font-size: 11px;
+    padding: 6px 10px;
+}
+
+.tutorial-highlight {
+    position: relative;
+    outline: 3px solid #facc15 !important;
+    outline-offset: 2px;
+    box-shadow: 0 0 18px 4px rgba(250, 204, 21, 0.75) !important;
+    animation: tut-pulse 1.1s infinite ease-in-out;
+}
+
+@keyframes tut-pulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 12px 2px rgba(250, 204, 21, 0.7); }
+    50% { transform: scale(1.06); box-shadow: 0 0 22px 6px rgba(250, 204, 21, 0.95); }
+}
+
 /* End-of-game Vignette & Non-blocking Banner */
 .viz-vignette {
     position: absolute;

@@ -6,6 +6,7 @@ import { HUD } from './ui/hud.js';
 import { STTController } from './speech/stt_controller.js';
 import { CommandParser } from './speech/parser.js';
 import { SoundFX } from './audio/sfx.js';
+import { GuidedTutorial } from './ui/tutorial.js';
 
 class App {
     constructor() {
@@ -35,6 +36,20 @@ class App {
 
         this.hud = new HUD(document.getElementById('hud-overlay'), {
             onActionChange: (mode) => {
+                if (this.tutorial && !this.tutorial.allowModeChange(mode)) {
+                    // Revert visual button state without re-firing callback
+                    const btnMove = document.getElementById('btn-mode-move');
+                    const btnShoot = document.getElementById('btn-mode-shoot');
+                    const shootBar = document.getElementById('hud-shoot-bar');
+                    const prev = mode === 'shoot' ? 'move' : 'shoot';
+                    this.hud.currentMode = prev;
+                    if (btnMove && btnShoot && shootBar) {
+                        btnMove.classList.toggle('active', prev === 'move');
+                        btnShoot.classList.toggle('active', prev === 'shoot');
+                        shootBar.style.display = prev === 'shoot' ? 'flex' : 'none';
+                    }
+                    return;
+                }
                 this.viz.setFirstPersonShootPath(mode, this.hud ? this.hud.shootTargets : []);
                 if (mode === 'move') {
                     this.context.waitingFor = 'move_room';
@@ -43,6 +58,7 @@ class App {
                     this.context.waitingFor = 'shoot_rooms';
                     this.terminal.print('Select 1 to 5 rooms for arrow path, then click Fire! (or type numbers separated by commas).');
                 }
+                if (this.tutorial) this.tutorial.onActionCompleted('mode', mode);
             },
             onShootPathChanged: (targets) => {
                 this.viz.setFirstPersonShootPath(this.hud.currentMode, targets);
@@ -51,7 +67,21 @@ class App {
                 this.viz.rotateFirstPerson(deltaRad);
             },
             onShootFired: (targets) => {
+                if (this.tutorial && !this.tutorial.allowFire()) return;
                 this.executeShoot(targets);
+                if (this.tutorial) this.tutorial.onActionCompleted('fire');
+            },
+            onStartFromModal: (difficulty) => {
+                this.viz.setDifficultyMode(difficulty);
+                this.hud.setDifficultyValue(difficulty);
+                this.startNewGame();
+            },
+            onStartTutorial: () => {
+                if (this.tutorial) this.tutorial.start();
+            },
+            onExitTutorial: () => {
+                if (this.tutorial) this.tutorial.stop();
+                this.hud.showStartupModal();
             },
             onMicToggle: () => {
                 this.stt.toggleListening();
@@ -144,6 +174,9 @@ class App {
             }
         });
 
+        // Guided interactive tutorial manager
+        this.tutorial = new GuidedTutorial(this);
+
         // Populate available microphones
         this.stt.listMicrophones();
 
@@ -176,6 +209,9 @@ class App {
     }
 
     startNewGame(seed = undefined) {
+        if (this.tutorial && this.tutorial.active) {
+            this.tutorial.stop();
+        }
         this.stopReplay(false);
         if (this._savedDifficultyBeforeReplay) {
             this.viz.setDifficultyMode(this._savedDifficultyBeforeReplay);
@@ -303,17 +339,26 @@ class App {
             this.terminal.print('Game is over. Click "New Game" to play again.');
             return;
         }
+        if (this.tutorial && !this.tutorial.allowNodeClick(roomId)) {
+            return;
+        }
 
         if (this.hud.currentMode === 'move') {
             this.executeMove(roomId);
+            if (this.tutorial) this.tutorial.onActionCompleted('node', roomId);
         } else {
             // Shoot mode: add to arrow flight path
             this.hud.addShootTarget(roomId);
             this.terminal.print(`Aim target added: Room ${roomId}`);
+            if (this.tutorial) this.tutorial.onActionCompleted('aim', roomId);
         }
     }
 
     handleCommand(rawText, options = {}) {
+        if (this.tutorial && this.tutorial.active) {
+            this.hud.setSpeechStatus('Click the highlighted item to advance the tutorial!', { isError: true, duration: 2500 });
+            return;
+        }
         const fromSpeech = Boolean(options.fromSpeech);
         const cmd = CommandParser.parse(rawText, this.context);
         if (this.isReplaying && (!cmd || cmd.type !== 'RESTART')) {

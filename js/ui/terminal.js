@@ -76,9 +76,9 @@ export class TerminalUI {
     printHelp() {
         const helpText = `<b><u>WELCOME TO 'HUNT THE WUMPUS'</u></b><br><br>
 <b><u>DIFFICULTY LEVELS (3D Map View):</u></b><br>
-• <b>Tutorial (Easy)</b> - Full map visible at all times, including the Wumpus, pits, and super bats.<br>
+• <b>Cheat Mode</b> - Full map visible at all times, including the Wumpus, pits, and super bats.<br>
 • <b>Normal</b> - Fog of war lifts on rooms you visit, keeping sensory clue badges (draft/bats/smell) on explored rooms.<br>
-• <b>Hardest (Classic)</b> - Strict fog of war: only your current room and immediate tunnels are shown; hazards stay hidden.<br><br>
+• <b>Hardest (Classic)</b> - Strict fog of war: only your current room and immediate tunnels are shown; hazards stay hidden and the log clears each turn.<br><br>
 THE WUMPUS LIVES IN A CAVE OF 20 ROOMS: EACH ROOM HAS 3 TUNNELS LEADING TO OTHER ROOMS. THE STANDARD MAP IS A DODECAHEDRON.<br><br>
 <b><u>HAZARDS:</u></b><br>
 BOTTOMLESS PITS - TWO ROOMS HAVE BOTTOMLESS PITS. IF YOU GO THERE, YOU FALL IN (& LOSE!)<br>

@@ -22,6 +22,9 @@ export class HUD {
         this.onStopReplay = options.onStopReplay || (() => {});
         this.onFirstPersonRotate = options.onFirstPersonRotate || (() => {});
         this.onShootPathChanged = options.onShootPathChanged || (() => {});
+        this.onStartFromModal = options.onStartFromModal || (() => {});
+        this.onStartTutorial = options.onStartTutorial || (() => {});
+        this.onExitTutorial = options.onExitTutorial || (() => {});
 
         this.currentMode = 'move'; // 'move' or 'shoot'
         this.autoZoom = true;
@@ -59,7 +62,7 @@ export class HUD {
                     <select id="hud-difficulty" class="hud-select" title="Difficulty / Fog of War">
                         <option value="normal" selected>Normal</option>
                         <option value="hardest">Hardest (Classic)</option>
-                        <option value="tutorial">Tutorial (Easy)</option>
+                        <option value="tutorial">Cheat Mode</option>
                     </select>
                     <select id="hud-map" class="hud-select" title="Cave Map">
                         <option value="standard" selected>Dodecahedron</option>
@@ -73,6 +76,35 @@ export class HUD {
                         <input type="range" id="hud-node-size" min="0.9" max="2.1" step="0.05" value="1.5">
                     </label>
                 </div>
+            </div>
+
+            <!-- Startup Modal Popup (New Game, Difficulty, Interactive Tutorial) -->
+            <div class="startup-modal-backdrop" id="startup-modal" style="display:flex;">
+                <div class="startup-modal">
+                    <h2 class="startup-title">🏹 Hunt the Wumpus</h2>
+                    <p class="startup-subtitle">Track the beast through a 3D cavern using clicks, text, or voice.</p>
+                    <div class="startup-section">
+                        <label class="startup-label" for="startup-difficulty">Choose Difficulty</label>
+                        <select id="startup-difficulty" class="startup-select">
+                            <option value="normal" selected>Normal — Explored rooms &amp; clues stay visible</option>
+                            <option value="hardest">Hardest (Classic) — Strict fog of war &amp; no log history</option>
+                            <option value="tutorial">Cheat Mode — Full map &amp; all hazards revealed</option>
+                        </select>
+                    </div>
+                    <div class="startup-actions">
+                        <button class="btn btn-startup-play" id="btn-startup-new">▶ New Game</button>
+                        <button class="btn btn-startup-tutorial" id="btn-startup-tutorial">🎓 Play Tutorial</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Guided Interactive Tutorial Banner -->
+            <div class="hud-tutorial-banner" id="hud-tutorial-banner" style="display:none;">
+                <div class="tutorial-banner-body">
+                    <span class="tutorial-step-pill" id="tutorial-step-pill">Step 1 / 9</span>
+                    <span class="tutorial-text" id="tutorial-text"></span>
+                </div>
+                <button class="btn btn-clear btn-tutorial-exit" id="btn-tutorial-exit">Exit Tutorial</button>
             </div>
 
             <!-- Non-blocking Vignette & End-of-Game / Replay Banner (still allows inspecting the 3D board) -->
@@ -294,6 +326,30 @@ export class HUD {
         if (btnFpLeft) btnFpLeft.addEventListener('click', () => this.onFirstPersonRotate(-Math.PI / 3));
         if (btnFpAround) btnFpAround.addEventListener('click', () => this.onFirstPersonRotate(Math.PI));
         if (btnFpRight) btnFpRight.addEventListener('click', () => this.onFirstPersonRotate(Math.PI / 3));
+
+        const btnStartupNew = this.container.querySelector('#btn-startup-new');
+        const btnStartupTut = this.container.querySelector('#btn-startup-tutorial');
+        const startupDiff = this.container.querySelector('#startup-difficulty');
+        if (btnStartupNew) {
+            btnStartupNew.addEventListener('click', () => {
+                const diff = startupDiff ? startupDiff.value : 'normal';
+                this.hideStartupModal();
+                this.onStartFromModal(diff);
+            });
+        }
+        if (btnStartupTut) {
+            btnStartupTut.addEventListener('click', () => {
+                this.hideStartupModal();
+                this.onStartTutorial();
+            });
+        }
+
+        const btnTutExit = this.container.querySelector('#btn-tutorial-exit');
+        if (btnTutExit) {
+            btnTutExit.addEventListener('click', () => {
+                this.onExitTutorial();
+            });
+        }
     }
 
     setMode(mode) {
@@ -313,6 +369,47 @@ export class HUD {
             shootBar.style.display = 'flex';
         }
         this.onActionChange(mode);
+    }
+
+    showStartupModal() {
+        const modal = this.container.querySelector('#startup-modal');
+        if (modal) modal.style.display = 'flex';
+    }
+
+    hideStartupModal() {
+        const modal = this.container.querySelector('#startup-modal');
+        if (modal) modal.style.display = 'none';
+    }
+
+    showTutorialBanner(stepNum, totalSteps, htmlText) {
+        const banner = this.container.querySelector('#hud-tutorial-banner');
+        const pill = this.container.querySelector('#tutorial-step-pill');
+        const text = this.container.querySelector('#tutorial-text');
+        if (!banner) return;
+        banner.style.display = 'flex';
+        if (pill) pill.textContent = `Tutorial ${stepNum} / ${totalSteps}`;
+        if (text) text.innerHTML = htmlText;
+    }
+
+    hideTutorialBanner() {
+        const banner = this.container.querySelector('#hud-tutorial-banner');
+        if (banner) banner.style.display = 'none';
+        this.highlightButton(null);
+    }
+
+    highlightButton(selector) {
+        this.container.querySelectorAll('.tutorial-highlight').forEach(el => {
+            el.classList.remove('tutorial-highlight');
+        });
+        if (selector) {
+            const el = this.container.querySelector(selector);
+            if (el) el.classList.add('tutorial-highlight');
+        }
+    }
+
+    setDifficultyValue(mode) {
+        const diffSel = this.container.querySelector('#hud-difficulty');
+        if (diffSel) diffSel.value = mode;
     }
 
     setFirstPersonVisible(visible) {

@@ -78,6 +78,7 @@ export class WumpusViz {
         this._dragStartPos = new THREE.Vector2();
         this._isDragging = false;
         this._hoveredNodeId = null;
+        this._tutorialHighlightRoomId = null;
 
         if (this.isSupported && this.renderer) {
             this._setupInteraction();
@@ -225,13 +226,21 @@ export class WumpusViz {
 
                 if (hitRoomId !== null) {
                     if (this._hoveredNodeId !== hitRoomId) {
-                        if (this._hoveredNodeId) this.caveGraph.highlightNode(this._hoveredNodeId, false);
+                        if (this._hoveredNodeId && this._hoveredNodeId !== this._tutorialHighlightRoomId) {
+                            this.caveGraph.highlightNode(this._hoveredNodeId, false);
+                        }
                         this._hoveredNodeId = hitRoomId;
-                        this.caveGraph.highlightNode(hitRoomId, true, 0x00f0ff);
+                        this.caveGraph.highlightNode(
+                            hitRoomId,
+                            true,
+                            hitRoomId === this._tutorialHighlightRoomId ? 0xfacc15 : 0x00f0ff
+                        );
                         dom.style.cursor = 'pointer';
                     }
                 } else if (this._hoveredNodeId) {
-                    this.caveGraph.highlightNode(this._hoveredNodeId, false);
+                    if (this._hoveredNodeId !== this._tutorialHighlightRoomId) {
+                        this.caveGraph.highlightNode(this._hoveredNodeId, false);
+                    }
                     this._hoveredNodeId = null;
                     dom.style.cursor = 'default';
                 }
@@ -496,6 +505,16 @@ export class WumpusViz {
     rotateFirstPerson(deltaRadians) {
         if (this.isFirstPerson && this.firstPerson) {
             this.firstPerson.rotateYaw(deltaRadians);
+        }
+    }
+
+    setTutorialHighlightRoom(roomId) {
+        if (this._tutorialHighlightRoomId && this._tutorialHighlightRoomId !== roomId) {
+            this.caveGraph.highlightNode(this._tutorialHighlightRoomId, false);
+        }
+        this._tutorialHighlightRoomId = roomId || null;
+        if (this._tutorialHighlightRoomId) {
+            this.caveGraph.highlightNode(this._tutorialHighlightRoomId, true, 0xfacc15);
         }
     }
 
