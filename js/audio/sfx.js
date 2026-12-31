@@ -18,9 +18,9 @@ export class SoundFX {
         this._voiceBuffers = new Map();
         this._voiceLoading = false;
         this._voiceClipMap = {
-            draft: 'assets/audio/draft.mp3',
-            bats: 'assets/audio/bats.mp3',
-            wumpus: 'assets/audio/wumpus.mp3'
+            draft: 'assets/audio/draft.wav',
+            bats: 'assets/audio/bats.wav',
+            wumpus: 'assets/audio/wumpus.wav'
         };
     }
 
