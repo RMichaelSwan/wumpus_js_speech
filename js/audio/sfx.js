@@ -431,7 +431,36 @@ export class SoundFX {
     }
 
     /**
-     * Proximity warning: eerie wind blow for a pit draft
+     * Speak a short warning phrase using a cartoonish male voice via Web Speech Synthesis
+     * (built-in offline OS voices, respects master volume level).
+     */
+    speakWarning(text) {
+        if (!this.enabled || this.volumeLevel === 'mute') return;
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        try {
+            const synth = window.speechSynthesis;
+            const utter = new SpeechSynthesisUtterance(text);
+            utter.volume = Math.min(1, VOLUME_LEVELS[this.volumeLevel] * 1.15);
+            utter.pitch = 0.78;  // deeper cartoonish male pitch
+            utter.rate = 1.04;   // slightly snappy comic delivery
+
+            const voices = synth.getVoices ? synth.getVoices() : [];
+            const maleMatch = voices.find(v =>
+                /en/i.test(v.lang) &&
+                /(male|david|mark|daniel|george|fred|alex|google uk english male|bruce|ralph|thomas|guy)/i.test(v.name)
+            );
+            const englishMatch = voices.find(v => /en/i.test(v.lang));
+            if (maleMatch) utter.voice = maleMatch;
+            else if (englishMatch) utter.voice = englishMatch;
+
+            synth.speak(utter);
+        } catch (err) {
+            // ignore synthesis errors in restricted environments
+        }
+    }
+
+    /**
+     * Proximity warning: louder, longer swirling wind gust for a pit draft
      */
     playSenseDraft() {
         const ctx = this._ensureContext();
@@ -443,20 +472,22 @@ export class SoundFX {
 
         const filter = ctx.createBiquadFilter();
         filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(260, now);
-        filter.frequency.linearRampToValueAtTime(540, now + 0.38);
-        filter.frequency.exponentialRampToValueAtTime(210, now + 0.92);
-        filter.Q.setValueAtTime(3.0, now);
+        filter.frequency.setValueAtTime(240, now);
+        filter.frequency.linearRampToValueAtTime(640, now + 0.45);
+        filter.frequency.linearRampToValueAtTime(340, now + 0.95);
+        filter.frequency.exponentialRampToValueAtTime(180, now + 1.48);
+        filter.Q.setValueAtTime(2.8, now);
 
         const gain = ctx.createGain();
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.14, now + 0.25);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+        gain.gain.linearRampToValueAtTime(0.32, now + 0.28);
+        gain.gain.setValueAtTime(0.26, now + 0.85);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
 
         noise.connect(filter);
         filter.connect(gain);
         gain.connect(this._out());
-        noise.start(now, 0, 0.98);
+        noise.start(now, 0, 1.5);
     }
 
     /**

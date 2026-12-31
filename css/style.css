@@ -589,6 +589,34 @@ canvas#c {
     color: #e2e8f0;
 }
 
+.hud-slider-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #111a24;
+    border: 1px solid #2a3c4f;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #c9d8e8;
+}
+
+.hud-slider-wrap input[type="range"] {
+    width: 72px;
+    accent-color: #00f0ff;
+    cursor: pointer;
+}
+
+.btn-menu-toggle {
+    display: none; /* Mobile-only collapse toggle */
+    background: #1e293b;
+    color: #e2e8f0;
+    border: 1px solid #475569;
+    padding: 4px 8px;
+    font-size: 11px;
+}
+
 /* =========================================================
    MOBILE & RESPONSIVE BREAKPOINTS
    ========================================================= */
@@ -666,8 +694,38 @@ canvas#c {
         gap: 4px;
     }
 
+    .btn-menu-toggle {
+        display: inline-flex;
+    }
+
+    /* Collapse secondary settings & extra speech selectors by default on mobile */
+    .hud-settings,
+    .hud-extra-control {
+        display: none !important;
+    }
+
+    .hud-overlay.controls-expanded .hud-settings {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+        width: 100%;
+    }
+
+    .hud-overlay.controls-expanded .hud-extra-control {
+        display: inline-flex !important;
+    }
+
+    .hud-slider-wrap {
+        grid-column: 1 / -1;
+        justify-content: space-between;
+    }
+
+    .hud-slider-wrap input[type="range"] {
+        flex: 1 1 auto;
+        width: auto;
+    }
+
     .hud-settings {
-        display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 5px;
         width: 100%;

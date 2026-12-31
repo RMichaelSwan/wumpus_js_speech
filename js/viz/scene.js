@@ -15,7 +15,7 @@ export class WumpusViz {
         this.scene.background = new THREE.Color(0x0e141b);
 
         this.camera = new THREE.PerspectiveCamera(60, 1, 1, 2000);
-        this.camera.position.set(0, 60, 460);
+        this.camera.position.set(0, 75, 495);
 
         this.isSupported = true;
         try {
@@ -52,6 +52,7 @@ export class WumpusViz {
 
         this.caveGraph = new CaveGraph(this.worldGroup, this.mapData, 'christmas');
         this.caveGraph.setTheme('christmas', this.scene, this.ambientLight);
+        this.caveGraph.setNodeScale(1.25);
         this.markers = new MarkerManager(this.worldGroup);
         this.difficulty = new DifficultyManager();
 
@@ -146,16 +147,32 @@ export class WumpusViz {
             const nodeHits = this.raycaster.intersectObjects(clickables, false);
             if (nodeHits.length === 0) return null;
 
-            const closestNode = nodeHits[0];
-            // Block clicking/hovering through the solid 3D cave body onto hidden back-side rooms
             const body = this.caveGraph.bodyMesh;
-            if (body && body.visible && (!body.material || !body.material.transparent)) {
-                const bodyHits = this.raycaster.intersectObject(body, false);
-                if (bodyHits.length > 0 && bodyHits[0].distance < closestNode.distance - 10) {
-                    return null;
+            const isOpenTheme = !body || !body.visible; // e.g. deep_space allows picking any node
+
+            for (const hit of nodeHits) {
+                const roomId = hit.object.userData.roomId;
+                const node = this.caveGraph.nodeMeshes.get(roomId);
+                if (!node || !node.group.visible) continue;
+
+                if (!isOpenTheme) {
+                    // Reject any node occluded by the 3D cave body (even slightly behind the silhouette)
+                    const bodyHits = this.raycaster.intersectObject(body, false);
+                    if (bodyHits.length > 0 && bodyHits[0].distance < hit.distance - 1.5) {
+                        continue;
+                    }
+                    // Also reject nodes facing clearly away on the far hemisphere
+                    const worldNormal = node.normal.clone().applyQuaternion(this.worldGroup.quaternion).normalize();
+                    const worldNodePos = new THREE.Vector3();
+                    node.group.getWorldPosition(worldNodePos);
+                    const toCam = this.camera.position.clone().sub(worldNodePos).normalize();
+                    if (worldNormal.dot(toCam) < 0.05) {
+                        continue;
+                    }
                 }
+                return roomId;
             }
-            return closestNode.object.userData.roomId;
+            return null;
         };
 
         const onPointerMove = (e) => {
@@ -220,7 +237,7 @@ export class WumpusViz {
     }
 
     _getTargetRadius() {
-        return 385 * this._getAspectZoomScale();
+        return 425 * this._getAspectZoomScale();
     }
 
     _setupResizeObserver() {
@@ -311,10 +328,15 @@ export class WumpusViz {
         }
     }
 
+    setNodeScale(scale) {
+        if (!this.caveGraph) return;
+        this.caveGraph.setNodeScale(scale);
+    }
+
     /**
-     * Smoothly bring the player's current room directly toward the camera using
-     * pure shortest-arc quaternion slerp on the world group.
-     * Completely eliminates polar singularities and 180° spins (e.g. 10 <-> 2, 15 <-> 16).
+     * Smoothly bring the player's current room toward the camera using
+     * pure shortest-arc quaternion slerp on the world group, tilted slightly
+     * toward the front of the player's face (instead of straight over their hat).
      */
     focusOnRoom(roomId, smooth = true) {
         if (!this.autoZoom || !this.isSupported || !this.caveGraph.nodeMeshes.has(roomId)) return;
@@ -326,16 +348,22 @@ export class WumpusViz {
         const startWorldQuat = this.worldGroup.quaternion.clone();
         const roomWorldDir = node.position.clone().normalize().applyQuaternion(startWorldQuat);
 
-        // Shortest-arc quaternion that rotates the room directly under the camera's current direction
+        // Aim slightly above the camera line (tilting the node's front face ~22° toward camera)
+        // so you look toward the front of the hunter's face/bow instead of straight down on his hat.
+        const viewRight = new THREE.Vector3().crossVectors(this.camera.up, camDir).normalize();
+        const viewUp = new THREE.Vector3().crossVectors(camDir, viewRight).normalize();
+        const desiredRoomDir = camDir.clone().addScaledVector(viewUp, 0.36).normalize();
+
+        // Shortest-arc quaternion that rotates the room toward desiredRoomDir
         const qDelta = new THREE.Quaternion();
-        const dot = roomWorldDir.dot(camDir);
+        const dot = roomWorldDir.dot(desiredRoomDir);
         if (dot < -0.9999) {
             const axis = new THREE.Vector3().crossVectors(roomWorldDir, this.camera.up);
             if (axis.lengthSq() < 1e-4) axis.set(1, 0, 0);
             axis.normalize();
             qDelta.setFromAxisAngle(axis, Math.PI);
         } else {
-            qDelta.setFromUnitVectors(roomWorldDir, camDir);
+            qDelta.setFromUnitVectors(roomWorldDir, desiredRoomDir);
         }
 
         const targetWorldQuat = qDelta.multiply(startWorldQuat);

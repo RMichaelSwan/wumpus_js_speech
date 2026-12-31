@@ -73,6 +73,9 @@ class App {
                 this.viz.setTheme(theme);
                 this.terminal.print(`Visual theme set to: <b>${theme}</b>`);
             },
+            onNodeScaleChange: (scale) => {
+                this.viz.setNodeScale(scale);
+            },
             onAutoZoomToggle: (enabled) => {
                 this.viz.setAutoZoom(enabled);
                 this.terminal.print(`Camera Auto-Zoom on move: <b>${enabled ? 'ON' : 'OFF'}</b>`);
@@ -251,6 +254,7 @@ class App {
         const prevTheme = this.viz.caveGraph ? this.viz.caveGraph.currentThemeKey : 'christmas';
         const prevDifficulty = this.viz.difficulty ? this.viz.difficulty.getMode() : 'normal';
         const prevAutoZoom = this.viz.autoZoom;
+        const prevNodeScale = this.viz.caveGraph ? this.viz.caveGraph.nodeScale : 1.25;
 
         const canvas = document.getElementById('c');
         this.viz = new WumpusViz(canvas, {
@@ -260,6 +264,7 @@ class App {
         this.viz.setTheme(prevTheme);
         this.viz.setDifficultyMode(prevDifficulty);
         this.viz.setAutoZoom(prevAutoZoom);
+        this.viz.setNodeScale(prevNodeScale);
         this.startNewGame();
     }
 
@@ -332,14 +337,17 @@ class App {
         let delay = startDelayMs;
         if (status.nearPit) {
             setTimeout(() => this.sfx.playSenseDraft(), delay);
-            delay += 650;
+            setTimeout(() => this.sfx.speakWarning('I hear a draft!'), delay + 950);
+            delay += 1700;
         }
         if (status.nearBats) {
             setTimeout(() => this.sfx.playSenseBats(), delay);
-            delay += 460;
+            setTimeout(() => this.sfx.speakWarning('I hear bats!'), delay + 420);
+            delay += 1200;
         }
         if (status.nearWumpus) {
             setTimeout(() => this.sfx.playSenseWumpus(), delay);
+            setTimeout(() => this.sfx.speakWarning('I smell a wumpus!'), delay + 520);
         }
     }
 

@@ -134,8 +134,8 @@ export class CaveGraph {
         this.tunnelMeshes = [];      // array of cylinder meshes connecting rooms
         this.tunnelMap = new Map();  // 'min-max' -> cylinder mesh
         this.bodyMesh = null;
-        this.edgeLines = null;
         this._arrowTexture = null;
+        this.nodeScale = 1.25;
 
         this._buildGraph();
     }
@@ -321,7 +321,7 @@ export class CaveGraph {
     _buildGraph() {
         const rooms = this.mapData.rooms;
 
-        // 0. Solid / Polygonal 3D Cave Body matching each map topology (snug fit with polygonOffset)
+        // 0. Solid / Polygonal 3D Cave Body matching each map topology (no yellow edge lines)
         if (this.mapData.name === 'standard') {
             const bodyGeom = new THREE.DodecahedronGeometry(147.5, 0);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
@@ -329,16 +329,6 @@ export class CaveGraph {
             this.bodyMesh.name = 'dodecahedron_body';
             this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
-
-            const edgesGeom = new THREE.EdgesGeometry(bodyGeom);
-            this.edgeLines = new THREE.LineSegments(edgesGeom, new THREE.LineBasicMaterial({
-                color: 0xd4af37,
-                transparent: true,
-                opacity: 0.45
-            }));
-            this.edgeLines.rotation.z = Math.PI / 2;
-            this.edgeLines.renderOrder = 1;
-            this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'mobius') {
             const bodyGeom = this._createMobiusGeometry(130, 39, 80, 8);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
@@ -351,30 +341,12 @@ export class CaveGraph {
             this.bodyMesh.name = 'waterslide_body';
             this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
-
-            const edgesGeom = new THREE.EdgesGeometry(bodyGeom, 12);
-            this.edgeLines = new THREE.LineSegments(edgesGeom, new THREE.LineBasicMaterial({
-                color: 0xd4af37,
-                transparent: true,
-                opacity: 0.45
-            }));
-            this.edgeLines.renderOrder = 1;
-            this.graphGroup.add(this.edgeLines);
         } else if (this.mapData.name === 'risk') {
             const bodyGeom = this._createConvexHullGeometry(rooms, 0.98);
             this.bodyMesh = new THREE.Mesh(bodyGeom);
             this.bodyMesh.name = 'risk_body';
             this.bodyMesh.renderOrder = 0;
             this.graphGroup.add(this.bodyMesh);
-
-            const edgesGeom = new THREE.EdgesGeometry(bodyGeom, 8);
-            this.edgeLines = new THREE.LineSegments(edgesGeom, new THREE.LineBasicMaterial({
-                color: 0xd4af37,
-                transparent: true,
-                opacity: 0.45
-            }));
-            this.edgeLines.renderOrder = 1;
-            this.graphGroup.add(this.edgeLines);
         }
 
         // 1. Create 3D Nodes
@@ -630,9 +602,9 @@ export class CaveGraph {
         ctx.fillStyle = clues.isCurrent ? '#00e5ff' : (clues.isExit ? '#ffd600' : 'rgba(25, 35, 45, 0.9)');
         ctx.fill();
 
-        // Border
+        // Border (clean contrast without harsh white glow across all exits)
         ctx.lineWidth = 6;
-        ctx.strokeStyle = clues.isCurrent ? '#ffffff' : (clues.isExit ? '#ffffff' : '#455a64');
+        ctx.strokeStyle = clues.isCurrent ? '#0c4a6e' : (clues.isExit ? '#78350f' : '#455a64');
         ctx.stroke();
 
         // Room Number Text
@@ -693,6 +665,17 @@ export class CaveGraph {
         return Array.from(this.nodeMeshes.values()).map(n => n.sphere);
     }
 
+    setNodeScale(scale = 1.25) {
+        this.nodeScale = Math.max(0.6, Math.min(2.2, Number(scale) || 1.25));
+        for (const node of this.nodeMeshes.values()) {
+            node.sphere.scale.setScalar(this.nodeScale);
+            node.ring.scale.setScalar(this.nodeScale);
+            const spSize = 22 * this.nodeScale;
+            node.sprite.scale.set(spSize, spSize, 1);
+            node.sprite.position.copy(node.normal.clone().multiplyScalar(11.5 * Math.max(1, this.nodeScale * 0.92)));
+        }
+    }
+
     /**
      * Set highlight on hover or selection
      */
@@ -716,7 +699,7 @@ export class CaveGraph {
                 node.sprite.material.opacity = node.sprite.userData.baseOpacity;
             }
         }
-        const scale = active ? 1.15 : 1.0;
+        const scale = active ? 1.12 : 1.0;
         node.group.scale.set(scale, scale, scale);
     }
 
@@ -751,17 +734,6 @@ export class CaveGraph {
                 } else {
                     this.bodyMesh.material = new THREE.MeshStandardMaterial(matProps);
                 }
-            }
-        }
-
-        if (this.edgeLines) {
-            this.edgeLines.visible = theme.bodyVisible;
-            if (theme.edgeColor !== undefined) {
-                this.edgeLines.material.color.setHex(theme.edgeColor);
-                this.edgeLines.material.opacity = 0.55;
-            } else {
-                this.edgeLines.material.color.setHex(theme.tunnelColor);
-                this.edgeLines.material.opacity = 0.3;
             }
         }
 

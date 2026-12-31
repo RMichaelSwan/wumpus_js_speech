@@ -9,6 +9,7 @@ export class HUD {
         this.onMicToggle = options.onMicToggle || (() => {});
         this.onDifficultyChange = options.onDifficultyChange || (() => {});
         this.onThemeChange = options.onThemeChange || (() => {});
+        this.onNodeScaleChange = options.onNodeScaleChange || (() => {});
         this.onAutoZoomToggle = options.onAutoZoomToggle || (() => {});
         this.onSttEngineChange = options.onSttEngineChange || (() => {});
         this.onMicDeviceChange = options.onMicDeviceChange || (() => {});
@@ -37,13 +38,14 @@ export class HUD {
                     <span class="hud-badge room-badge" id="hud-room">Room --</span>
                     <span class="hud-badge arrows-badge" id="hud-arrows">🏹 5</span>
                     <span class="hud-badge moves-badge" id="hud-moves">Moves: 0</span>
+                    <button class="btn btn-menu-toggle" id="btn-menu-toggle" title="Show/Hide Settings">⚙️ Menu</button>
                 </div>
                 <div class="hud-sensory-badges" id="hud-sensory">
                     <span class="sense-pill draft-pill" id="pill-draft" style="display:none;">💨 Draft</span>
                     <span class="sense-pill bats-pill" id="pill-bats" style="display:none;">🦇 Bats</span>
                     <span class="sense-pill smell-pill" id="pill-smell" style="display:none;">🦨 Wumpus</span>
                 </div>
-                <div class="hud-settings">
+                <div class="hud-settings" id="hud-settings">
                     <select id="hud-theme" class="hud-select" title="Cave Visual Theme">
                         <option value="christmas" selected>Theme: Christmas (Red &amp; Green)</option>
                         <option value="solid_green">Theme: Classic Green (Solid)</option>
@@ -64,6 +66,10 @@ export class HUD {
                         <option value="risk">Risk</option>
                     </select>
                     <button class="btn btn-zoom active" id="btn-auto-zoom" title="Toggle camera auto-zoom on move">Zoom: ON</button>
+                    <label class="hud-slider-wrap" title="Adjust node &amp; number size">
+                        <span>Size</span>
+                        <input type="range" id="hud-node-size" min="0.7" max="2.0" step="0.05" value="1.25">
+                    </label>
                 </div>
             </div>
 
@@ -100,12 +106,12 @@ export class HUD {
                         <span class="mic-icon">🎙️</span>
                         <span class="mic-label" id="mic-label">Speak</span>
                     </button>
-                    <button class="btn btn-auto-listen" id="btn-auto-listen" title="Continuously listen after pressing Speak once">Auto: OFF</button>
-                    <select id="hud-stt-engine" class="hud-select" title="Speech Recognition Engine">
+                    <button class="btn btn-auto-listen hud-extra-control" id="btn-auto-listen" title="Continuously listen after pressing Speak once">Auto: OFF</button>
+                    <select id="hud-stt-engine" class="hud-select hud-extra-control" title="Speech Recognition Engine">
                         <option value="web_speech" selected>Web Speech (Default)</option>
                         <option value="whisper_offline">Local Whisper (~39MB)</option>
                     </select>
-                    <select id="hud-mic-select" class="hud-select" title="Select Microphone (for Local Whisper)">
+                    <select id="hud-mic-select" class="hud-select hud-extra-control" title="Select Microphone (for Local Whisper)">
                         <option value="">Mic: Default</option>
                     </select>
                 </div>
@@ -158,6 +164,21 @@ export class HUD {
         if (themeSelect) {
             themeSelect.addEventListener('change', (e) => {
                 this.onThemeChange(e.target.value);
+            });
+        }
+
+        const sizeSlider = this.container.querySelector('#hud-node-size');
+        if (sizeSlider) {
+            sizeSlider.addEventListener('input', (e) => {
+                this.onNodeScaleChange(parseFloat(e.target.value));
+            });
+        }
+
+        const btnMenu = this.container.querySelector('#btn-menu-toggle');
+        if (btnMenu) {
+            btnMenu.addEventListener('click', () => {
+                const open = this.container.classList.toggle('controls-expanded');
+                btnMenu.textContent = open ? '✕ Hide' : '⚙️ Menu';
             });
         }
 
