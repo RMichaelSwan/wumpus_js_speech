@@ -225,19 +225,30 @@ export class WumpusViz {
         dom.addEventListener('pointermove', onPointerMove, { passive: true });
         dom.addEventListener('pointerup', onPointerUp, { passive: true });
 
-        // Custom middle-mouse drag & two-finger touch twist -> yaw/roll worldGroup around view axis
+        // Blender-style turntable orbit via middle-mouse drag (linear dx/dy quaternion rotation, no circle tracing)
+        // plus two-finger twist roll on touchscreens.
         let isRolling = false;
-        let rollPivot = { x: 0, y: 0 };
-        let prevRollAngle = 0;
+        let prevMouse = { x: 0, y: 0 };
         let prevTouchAngle = null;
 
-        const applyViewRoll = (deltaAngle, sensitivity = 0.45) => {
+        const applyBlenderOrbit = (dx, dy, speed = 0.0075) => {
+            if (!dx && !dy) return;
+            const camDir = this.camera.position.clone().normalize();
+            const camRight = new THREE.Vector3().crossVectors(this.camera.up, camDir).normalize();
+            const camUp = new THREE.Vector3().crossVectors(camDir, camRight).normalize();
+
+            const qYaw = new THREE.Quaternion().setFromAxisAngle(camUp, dx * speed);
+            const qPitch = new THREE.Quaternion().setFromAxisAngle(camRight, dy * speed);
+            this.worldGroup.quaternion.premultiply(qYaw).premultiply(qPitch).normalize();
+            this.cameraAnimation = null;
+        };
+
+        const applyViewRoll = (deltaAngle, sensitivity = 0.6) => {
             if (!Number.isFinite(deltaAngle) || Math.abs(deltaAngle) < 1e-5) return;
-            // Clamp per-event jump & apply gentle sensitivity so rolling around map center feels controlled
             const clamped = Math.max(-0.15, Math.min(0.15, deltaAngle)) * sensitivity;
             const viewAxis = this.camera.position.clone().normalize();
             const qRoll = new THREE.Quaternion().setFromAxisAngle(viewAxis, clamped);
-            this.worldGroup.quaternion.premultiply(qRoll);
+            this.worldGroup.quaternion.premultiply(qRoll).normalize();
             this.cameraAnimation = null;
         };
 
@@ -246,25 +257,17 @@ export class WumpusViz {
                 e.preventDefault();
                 isRolling = true;
                 this.cameraAnimation = null;
-                // Always roll around the center of the map (canvas center)
-                const rect = dom.getBoundingClientRect();
-                rollPivot = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
-                prevRollAngle = Math.atan2(e.clientY - rollPivot.y, e.clientX - rollPivot.x);
+                prevMouse = { x: e.clientX, y: e.clientY };
                 dom.style.cursor = 'grabbing';
             }
         });
 
         window.addEventListener('mousemove', (e) => {
             if (!isRolling) return;
-            const dx = e.clientX - rollPivot.x;
-            const dy = e.clientY - rollPivot.y;
-            if (Math.hypot(dx, dy) < 12) return; // deadzone near map center to prevent angle spikes
-            const angle = Math.atan2(dy, dx);
-            let delta = angle - prevRollAngle;
-            if (delta > Math.PI) delta -= 2 * Math.PI;
-            if (delta < -Math.PI) delta += 2 * Math.PI;
-            prevRollAngle = angle;
-            applyViewRoll(-delta, 0.45);
+            const dx = e.clientX - prevMouse.x;
+            const dy = e.clientY - prevMouse.y;
+            prevMouse = { x: e.clientX, y: e.clientY };
+            applyBlenderOrbit(dx, dy, 0.0075);
         });
 
         window.addEventListener('mouseup', (e) => {
