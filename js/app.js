@@ -30,11 +30,12 @@ class App {
         const canvas = document.getElementById('c');
         this.viz = new WumpusViz(canvas, {
             mapData: MAP_DATA[this.currentMapName],
-            onNodeSelected: (roomId) => this.handleNodeSelected(roomId)
+            onNodeSelected: (roomId, meta) => this.handleNodeSelected(roomId, meta)
         });
 
         this.hud = new HUD(document.getElementById('hud-overlay'), {
             onActionChange: (mode) => {
+                this.viz.setFirstPersonShootPath(mode, this.hud ? this.hud.shootTargets : []);
                 if (mode === 'move') {
                     this.context.waitingFor = 'move_room';
                     this.terminal.print('Select a connected room to move to (by clicking 3D node, typing number, or voice).');
@@ -42,6 +43,12 @@ class App {
                     this.context.waitingFor = 'shoot_rooms';
                     this.terminal.print('Select 1 to 5 rooms for arrow path, then click Fire! (or type numbers separated by commas).');
                 }
+            },
+            onShootPathChanged: (targets) => {
+                this.viz.setFirstPersonShootPath(this.hud.currentMode, targets);
+            },
+            onFirstPersonRotate: (deltaRad) => {
+                this.viz.rotateFirstPerson(deltaRad);
             },
             onShootFired: (targets) => {
                 this.executeShoot(targets);
@@ -77,6 +84,9 @@ class App {
             },
             onThemeChange: (theme) => {
                 this.viz.setTheme(theme);
+                this.hud.setFirstPersonVisible(theme === 'cave');
+                this.viz.setFirstPersonShootPath(this.hud.currentMode, this.hud.shootTargets);
+                this.viz.updateState(this.game.getStatus());
                 this.terminal.print(`Visual theme set to: <b>${theme}</b>`);
             },
             onNodeScaleChange: (scale) => {
@@ -265,12 +275,13 @@ class App {
         const canvas = document.getElementById('c');
         this.viz = new WumpusViz(canvas, {
             mapData: MAP_DATA[this.currentMapName],
-            onNodeSelected: (roomId) => this.handleNodeSelected(roomId)
+            onNodeSelected: (roomId, meta) => this.handleNodeSelected(roomId, meta)
         });
         this.viz.setTheme(prevTheme);
         this.viz.setDifficultyMode(prevDifficulty);
         this.viz.setAutoZoom(prevAutoZoom);
         this.viz.setNodeScale(prevNodeScale);
+        this.hud.setFirstPersonVisible(prevTheme === 'cave');
         this.startNewGame();
     }
 
@@ -282,8 +293,12 @@ class App {
         this.hud.updateStats(status);
     }
 
-    handleNodeSelected(roomId) {
+    handleNodeSelected(roomId, meta = {}) {
         if (this.isReplaying) return;
+        if (meta && meta.viewOnly) {
+            this.terminal.print(`Room ${roomId} is view-only from here (you can shoot through it, but cannot move there).`);
+            return;
+        }
         if (this.game.status !== GameStatus.PLAYING) {
             this.terminal.print('Game is over. Click "New Game" to play again.');
             return;

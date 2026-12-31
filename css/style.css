@@ -392,6 +392,34 @@ canvas#c {
     font-weight: 700;
 }
 
+/* First-Person Cave Rotation Controls */
+.hud-fp-bar {
+    pointer-events: auto;
+    align-self: center;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(20, 22, 18, 0.82);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(134, 239, 172, 0.35);
+    border-radius: 10px;
+    padding: 6px 12px;
+    margin-top: auto;
+}
+
+.btn-fp-turn {
+    background: #27332a;
+    color: #e2f5e6;
+    border: 1px solid #4d7c57;
+    font-size: 12px;
+    padding: 6px 12px;
+}
+
+.btn-fp-turn:hover {
+    background: #36533c;
+}
+
 /* Shoot Path Bar */
 .hud-shoot-bar {
     align-self: center;

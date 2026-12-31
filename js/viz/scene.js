@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CaveGraph } from './dodecahedron.js';
 import { MarkerManager } from './markers.js';
 import { DifficultyManager } from './difficulty.js';
+import { FirstPersonCave } from './first_person.js';
 
 export class WumpusViz {
     constructor(canvas, options = {}) {
@@ -57,6 +58,11 @@ export class WumpusViz {
         this.caveGraph.setNodeScale(1.5);
         this.markers = new MarkerManager(this.worldGroup);
         this.difficulty = new DifficultyManager();
+
+        // Secret First-Person Cave mode (activated by selecting the "cave" theme)
+        this.firstPerson = new FirstPersonCave(this.scene, this.camera);
+        this.isFirstPerson = false;
+        this._savedOrbitCamPos = this.camera.position.clone();
 
         // Subtle festive snowfall particles (visible on Christmas theme)
         this.snowParticles = this._createSnowParticles();
@@ -181,11 +187,34 @@ export class WumpusViz {
             return null;
         };
 
+        const pickFirstPersonArrow = (pointer) => {
+            this.raycaster.setFromCamera(pointer, this.camera);
+            const hits = this.raycaster.intersectObjects(this.firstPerson.getClickableObjects(), false);
+            return hits.length > 0 ? hits[0].object : null;
+        };
+
         const onPointerMove = (e) => {
             const p = getPointerPos(e);
             const dist = Math.hypot(p.rawX - this._dragStartPos.x, p.rawY - this._dragStartPos.y);
             if (dist > 8) {
                 this._isDragging = true;
+            }
+
+            if (this.isFirstPerson) {
+                if (e.buttons === 1 && this._isDragging && this._lastFpX !== undefined) {
+                    const dx = p.rawX - this._lastFpX;
+                    this.firstPerson.rotateYaw(-dx * 0.006);
+                }
+                this._lastFpX = p.rawX;
+
+                if (!e.touches) {
+                    this.pointer.x = p.x;
+                    this.pointer.y = p.y;
+                    const arrowHit = pickFirstPersonArrow(this.pointer);
+                    this.firstPerson.setHoveredHitBox(arrowHit);
+                    dom.style.cursor = arrowHit && !arrowHit.userData.isViewOnly ? 'pointer' : 'default';
+                }
+                return;
             }
 
             // Raycast for hover highlights (mouse only)
@@ -210,12 +239,26 @@ export class WumpusViz {
         };
 
         const onPointerUp = (e) => {
+            this._lastFpX = undefined;
             if (!this._isDragging) {
                 const clientX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
                 const clientY = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
                 const rect = dom.getBoundingClientRect();
                 this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
                 this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+                if (this.isFirstPerson) {
+                    const arrowHit = pickFirstPersonArrow(this.pointer);
+                    if (arrowHit) {
+                        if (arrowHit.userData.isViewOnly) {
+                            this.onNodeSelected(arrowHit.userData.roomId, { viewOnly: true });
+                        } else {
+                            this.onNodeSelected(arrowHit.userData.roomId);
+                        }
+                    }
+                    this._isDragging = false;
+                    return;
+                }
 
                 const hitRoomId = pickVisibleNode(this.pointer);
                 if (hitRoomId !== null) {
@@ -396,10 +439,12 @@ export class WumpusViz {
     updateState(gameStatus) {
         if (!this.isSupported) return;
         this.difficulty.apply(gameStatus, this.caveGraph, this.markers);
+        this.firstPerson.updateState(gameStatus, this.mapData);
     }
 
     setDifficultyMode(mode) {
         this.difficulty.setMode(mode);
+        this.firstPerson.setDifficulty(mode);
     }
 
     setAutoZoom(enabled) {
@@ -411,9 +456,46 @@ export class WumpusViz {
 
     setTheme(themeKey) {
         if (!this.caveGraph) return;
+        const enteringFP = (themeKey === 'cave');
+        const wasFP = this.isFirstPerson;
+
         this.caveGraph.setTheme(themeKey, this.scene, this.ambientLight);
-        if (this.snowParticles) {
-            this.snowParticles.visible = (themeKey === 'christmas');
+        this.isFirstPerson = enteringFP;
+
+        if (enteringFP) {
+            if (!wasFP) {
+                this._savedOrbitCamPos.copy(this.camera.position);
+            }
+            this.cameraAnimation = null;
+            this.worldGroup.visible = false;
+            if (this.snowParticles) this.snowParticles.visible = false;
+            if (this.controls) this.controls.enabled = false;
+            this.firstPerson.setActive(true);
+        } else {
+            this.firstPerson.setActive(false);
+            this.worldGroup.visible = true;
+            if (this.snowParticles) this.snowParticles.visible = (themeKey === 'christmas');
+            if (wasFP) {
+                this.camera.position.copy(this._savedOrbitCamPos);
+                this.camera.lookAt(0, 0, 0);
+                if (this.controls) {
+                    this.controls.target.set(0, 0, 0);
+                    this.controls.enabled = true;
+                    this.controls.update();
+                }
+            }
+        }
+    }
+
+    setFirstPersonShootPath(mode, shootTargets = []) {
+        if (this.firstPerson) {
+            this.firstPerson.setMode(mode, shootTargets);
+        }
+    }
+
+    rotateFirstPerson(deltaRadians) {
+        if (this.isFirstPerson && this.firstPerson) {
+            this.firstPerson.rotateYaw(deltaRadians);
         }
     }
 
@@ -428,6 +510,7 @@ export class WumpusViz {
      * toward the front of the player's face (instead of straight over their hat).
      */
     focusOnRoom(roomId, smooth = true) {
+        if (this.isFirstPerson) return;
         if (!this.autoZoom || !this.isSupported || !this.caveGraph.nodeMeshes.has(roomId)) return;
 
         const node = this.caveGraph.nodeMeshes.get(roomId);
@@ -508,6 +591,12 @@ export class WumpusViz {
 
         const delta = (time - this._lastTime) * 0.001;
         this._lastTime = time;
+
+        if (this.isFirstPerson) {
+            this.firstPerson.update(time * 0.001);
+            this.renderer.render(this.scene, this.camera);
+            return;
+        }
 
         // Pure shortest-arc quaternion rotation on the world group (zero poles / zero spin)
         if (this.cameraAnimation) {

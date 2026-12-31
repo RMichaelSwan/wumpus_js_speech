@@ -20,6 +20,8 @@ export class HUD {
         this.onVolumeChange = options.onVolumeChange || (() => {});
         this.onReplay = options.onReplay || (() => {});
         this.onStopReplay = options.onStopReplay || (() => {});
+        this.onFirstPersonRotate = options.onFirstPersonRotate || (() => {});
+        this.onShootPathChanged = options.onShootPathChanged || (() => {});
 
         this.currentMode = 'move'; // 'move' or 'shoot'
         this.autoZoom = true;
@@ -49,7 +51,8 @@ export class HUD {
                         <option value="christmas" selected>Theme: Christmas (Red &amp; Green)</option>
                         <option value="solid_green">Theme: Classic Green (Solid)</option>
                         <option value="obsidian">Theme: Obsidian Basalt (Solid)</option>
-                        <option value="cave_rock">Theme: Cavern Rock (Solid)</option>
+                        <option value="desert">Theme: Desert (Solid)</option>
+                        <option value="cave">Theme: Cave</option>
                         <option value="wireframe_crystal">Theme: Neon Crystal (Translucent)</option>
                         <option value="deep_space">Theme: Deep Space (Open)</option>
                     </select>
@@ -84,6 +87,13 @@ export class HUD {
                     <button class="btn btn-restart" id="btn-banner-new">New Game</button>
                     <button class="btn btn-clear" id="btn-banner-hide" title="Hide banner to inspect board">✕</button>
                 </div>
+            </div>
+
+            <!-- First-Person Cave Rotation Controls (Visible only in secret Cave theme) -->
+            <div class="hud-fp-bar" id="hud-fp-bar" style="display:none;">
+                <button class="btn btn-fp-turn" id="btn-fp-left" title="Turn Left">↺ Left</button>
+                <button class="btn btn-fp-turn" id="btn-fp-around" title="Turn Around (180°)">🔄 Turn Around</button>
+                <button class="btn btn-fp-turn" id="btn-fp-right" title="Turn Right">↻ Right</button>
             </div>
 
             <!-- Shoot Path Bar (Visible when in Shoot mode) -->
@@ -277,6 +287,13 @@ export class HUD {
                 if (banner) banner.style.display = 'none';
             });
         }
+
+        const btnFpLeft = this.container.querySelector('#btn-fp-left');
+        const btnFpAround = this.container.querySelector('#btn-fp-around');
+        const btnFpRight = this.container.querySelector('#btn-fp-right');
+        if (btnFpLeft) btnFpLeft.addEventListener('click', () => this.onFirstPersonRotate(-Math.PI / 3));
+        if (btnFpAround) btnFpAround.addEventListener('click', () => this.onFirstPersonRotate(Math.PI));
+        if (btnFpRight) btnFpRight.addEventListener('click', () => this.onFirstPersonRotate(Math.PI / 3));
     }
 
     setMode(mode) {
@@ -298,16 +315,23 @@ export class HUD {
         this.onActionChange(mode);
     }
 
+    setFirstPersonVisible(visible) {
+        const bar = this.container.querySelector('#hud-fp-bar');
+        if (bar) bar.style.display = visible ? 'flex' : 'none';
+    }
+
     addShootTarget(roomId) {
         if (this.shootTargets.length < 5) {
             this.shootTargets.push(roomId);
             this._updateShootPathDisplay();
+            this.onShootPathChanged([...this.shootTargets]);
         }
     }
 
     clearShootTargets() {
         this.shootTargets = [];
         this._updateShootPathDisplay();
+        this.onShootPathChanged([]);
     }
 
     _updateShootPathDisplay() {

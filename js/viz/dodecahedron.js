@@ -64,25 +64,46 @@ export const THEMES = {
         ambientLight: 0xddeeff,
         ambientIntensity: 0.7
     },
-    cave_rock: {
-        id: 'cave_rock',
-        name: 'Cavern Rock (Solid)',
+    desert: {
+        id: 'desert',
+        name: 'Desert (Solid)',
         bodyVisible: true,
         bodyType: 'standard',
         bodyProps: {
-            color: 0x483627,
+            color: 0xc2935b,
             roughness: 0.9,
-            metalness: 0.1,
+            metalness: 0.08,
             flatShading: true,
             transparent: false,
             opacity: 1.0
         },
-        nodeColor: 0x3d2b1f,
-        tunnelColor: 0x5a4130,
-        tunnelEmissive: 0x1a0f08,
-        background: 0x100a06,
+        nodeColor: 0x8b5a2b,
+        tunnelColor: 0xa67c52,
+        tunnelEmissive: 0x261708,
+        background: 0x1a120a,
         ambientLight: 0xffeedd,
-        ambientIntensity: 0.85
+        ambientIntensity: 0.9
+    },
+    cave: {
+        id: 'cave',
+        name: 'Cave (First Person)',
+        isFirstPerson: true,
+        bodyVisible: true,
+        bodyType: 'standard',
+        bodyProps: {
+            color: 0x4b5563,
+            roughness: 0.95,
+            metalness: 0.05,
+            flatShading: true,
+            transparent: false,
+            opacity: 1.0
+        },
+        nodeColor: 0x4a3520,
+        tunnelColor: 0x52525b,
+        tunnelEmissive: 0x122114,
+        background: 0x0b0c0a,
+        ambientLight: 0xd9cbb8,
+        ambientIntensity: 0.65
     },
     wireframe_crystal: {
         id: 'wireframe_crystal',
