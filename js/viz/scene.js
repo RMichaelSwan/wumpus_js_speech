@@ -94,17 +94,17 @@ export class WumpusViz {
         this.ambientLight = new THREE.AmbientLight(0xddffdd, 0.8);
         this.scene.add(this.ambientLight);
 
-        const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.2);
-        dirLight1.position.set(200, 300, 250);
-        this.scene.add(dirLight1);
+        this.dirLight1 = new THREE.DirectionalLight(0xffffff, 1.2);
+        this.dirLight1.position.set(200, 300, 250);
+        this.scene.add(this.dirLight1);
 
-        const dirLight2 = new THREE.DirectionalLight(0x4466aa, 0.8);
-        dirLight2.position.set(-200, -200, -200);
-        this.scene.add(dirLight2);
+        this.dirLight2 = new THREE.DirectionalLight(0x4466aa, 0.8);
+        this.dirLight2.position.set(-200, -200, -200);
+        this.scene.add(this.dirLight2);
 
         // Subtle camera light for unlit angles
-        const camLight = new THREE.PointLight(0xfff4dd, 0.55, 650);
-        this.camera.add(camLight);
+        this.camLight = new THREE.PointLight(0xfff4dd, 0.55, 650);
+        this.camera.add(this.camLight);
         this.scene.add(this.camera);
     }
 
@@ -191,7 +191,12 @@ export class WumpusViz {
         const pickFirstPersonArrow = (pointer) => {
             this.raycaster.setFromCamera(pointer, this.camera);
             const hits = this.raycaster.intersectObjects(this.firstPerson.getClickableObjects(), false);
-            return hits.length > 0 ? hits[0].object : null;
+            for (const hit of hits) {
+                if (this.firstPerson.isHitBoxInFront(hit.object)) {
+                    return hit.object;
+                }
+            }
+            return null;
         };
 
         const onPointerMove = (e) => {
@@ -205,16 +210,17 @@ export class WumpusViz {
                 if (e.buttons === 1 && this._isDragging && this._lastFpX !== undefined) {
                     const dx = p.rawX - this._lastFpX;
                     this.firstPerson.rotateYaw(-dx * 0.006);
-                }
-                this._lastFpX = p.rawX;
-
-                if (!e.touches) {
+                    // Never highlight arrows while actively rotating the camera
+                    this.firstPerson.setHoveredHitBox(null);
+                    dom.style.cursor = 'grabbing';
+                } else if (!e.touches) {
                     this.pointer.x = p.x;
                     this.pointer.y = p.y;
                     const arrowHit = pickFirstPersonArrow(this.pointer);
                     this.firstPerson.setHoveredHitBox(arrowHit);
                     dom.style.cursor = arrowHit && !arrowHit.userData.isViewOnly ? 'pointer' : 'default';
                 }
+                this._lastFpX = p.rawX;
                 return;
             }
 
@@ -257,7 +263,11 @@ export class WumpusViz {
                 this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
 
                 if (this.isFirstPerson) {
-                    const arrowHit = pickFirstPersonArrow(this.pointer);
+                    const isTouch = e.pointerType === 'touch' || Boolean(e.changedTouches);
+                    // On mouse, only click an arrow if it is currently highlighted (prevents misclicks!)
+                    const arrowHit = isTouch
+                        ? pickFirstPersonArrow(this.pointer)
+                        : this.firstPerson.getHoveredHitBox();
                     if (arrowHit) {
                         if (arrowHit.userData.isViewOnly) {
                             this.onNodeSelected(arrowHit.userData.roomId, { viewOnly: true });
@@ -479,11 +489,25 @@ export class WumpusViz {
             this.worldGroup.visible = false;
             if (this.snowParticles) this.snowParticles.visible = false;
             if (this.controls) this.controls.enabled = false;
+            // Dim global lights for moody torchlit cavern & tighten near plane so bow never clips
+            if (this.ambientLight) this.ambientLight.intensity = 0.16;
+            if (this.dirLight1) this.dirLight1.intensity = 0.08;
+            if (this.dirLight2) this.dirLight2.intensity = 0.04;
+            if (this.camLight) this.camLight.intensity = 0.12;
+            this.scene.background = new THREE.Color(0x050608);
+            this.camera.near = 0.25;
+            this.camera.updateProjectionMatrix();
             this.firstPerson.setActive(true);
         } else {
             this.firstPerson.setActive(false);
             this.worldGroup.visible = true;
             if (this.snowParticles) this.snowParticles.visible = (themeKey === 'christmas');
+            // Restore normal 3D orbit lighting & camera near plane
+            if (this.dirLight1) this.dirLight1.intensity = 1.2;
+            if (this.dirLight2) this.dirLight2.intensity = 0.8;
+            if (this.camLight) this.camLight.intensity = 0.55;
+            this.camera.near = 1;
+            this.camera.updateProjectionMatrix();
             if (wasFP) {
                 this.camera.position.copy(this._savedOrbitCamPos);
                 this.camera.lookAt(0, 0, 0);

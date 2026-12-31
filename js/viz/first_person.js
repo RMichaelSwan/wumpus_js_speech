@@ -2,10 +2,10 @@ import * as THREE from 'three';
 
 /**
  * First-Person Cave View (secret mode activated by selecting the "Cave" theme).
- * Renders a real-world subterranean cavern (brown dirt floor, gray rock walls & ceiling,
- * green moss clusters, flickering torchlight) shaped to match the current map topology,
- * with per-room randomized visuals, open receding tunnels at true 3D cardinal directions
- * and uphill/downhill slopes, a first-person bow viewmodel, tunnel walking animation,
+ * Renders a dark, torchlit subterranean cavern (brown dirt floor, gray rock walls & ceiling,
+ * green moss patches, mounted wall torches) shaped to match the current map topology,
+ * with per-room randomized visuals, pitch-black stone archways at true 3D cardinal directions
+ * and uphill/downhill slopes, a solid first-person bow viewmodel, tunnel walking animation,
  * off-screen numbered tunnel indicators, and a 3rd-person chase camera behind a steel-tipped
  * arrow when aiming/shooting.
  */
@@ -27,8 +27,11 @@ export class FirstPersonCave {
         this.shellGroup = new THREE.Group();
         this.group.add(this.shellGroup);
         this._shellSignature = null;
+        this._chamberR = 44;
+        this._floorHeightFn = () => 0;
+        this._torchFlames = [];
 
-        // Interactive tunnels, directional arrows, and miniature entities
+        // Interactive archways, directional arrows, and miniature entities
         this.dynamicGroup = new THREE.Group();
         this.group.add(this.dynamicGroup);
         this.clickableArrows = [];
@@ -44,13 +47,13 @@ export class FirstPersonCave {
         this.chaseArrow.visible = false;
         this.group.add(this.chaseArrow);
 
-        // Ambient flickering torchlight inside the chamber
-        this.torchLight = new THREE.PointLight(0xff9b42, 3.4, 150, 1.35);
-        this.torchLight.position.set(0, 17, 4);
+        // Moody flickering torchlight inside the chamber
+        this.torchLight = new THREE.PointLight(0xff8c32, 2.2, 115, 1.65);
+        this.torchLight.position.set(0, 15, 2);
         this.group.add(this.torchLight);
 
-        this.mossLight = new THREE.PointLight(0x4ade80, 0.85, 110, 1.7);
-        this.mossLight.position.set(-14, 7, -18);
+        this.mossLight = new THREE.PointLight(0x3f8f4e, 0.32, 85, 1.9);
+        this.mossLight.position.set(-14, 6, -16);
         this.group.add(this.mossLight);
 
         // Walk / arrow-flight animation state
@@ -112,11 +115,67 @@ export class FirstPersonCave {
     }
 
     /**
-     * Build a unique chamber shell per (mapName, roomId) whose floor, walls, and ceiling
-     * reflect the geometry of the current map (curved/twisted on Möbius, sloped/domed on
-     * Dodecahedron & Risk, wet sloped basin on Waterslide).
+     * Build a 3D wall-mounted torch sconce with flickering flame.
      */
-    _rebuildChamberShell(roomId, mapName) {
+    _createWallTorch(angle, chamberR, floorY) {
+        const g = new THREE.Group();
+
+        const ironMat = new THREE.MeshStandardMaterial({ color: 0x26292e, metalness: 0.75, roughness: 0.5 });
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3416, roughness: 0.9 });
+
+        // Wall bracket plate + ring
+        const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.2, 0.5), ironMat);
+        bracket.position.set(0, 0, -0.3);
+        g.add(bracket);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 1.8), ironMat);
+        arm.position.set(0, 0, 0.6);
+        g.add(arm);
+
+        // Angled wooden torch handle
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.18, 3.8, 7), woodMat);
+        handle.rotation.x = 0.28;
+        handle.position.set(0, 0.8, 1.35);
+        g.add(handle);
+
+        // Iron ember cup
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.34, 0.7, 8), ironMat);
+        cup.position.set(0, 2.65, 1.85);
+        g.add(cup);
+
+        // Flickering flame (outer orange + inner bright yellow core)
+        const flameGroup = new THREE.Group();
+        flameGroup.position.set(0, 3.25, 1.85);
+
+        const outerFlame = new THREE.Mesh(
+            new THREE.ConeGeometry(0.58, 1.85, 7),
+            new THREE.MeshBasicMaterial({ color: 0xff6b00, transparent: true, opacity: 0.92 })
+        );
+        outerFlame.position.y = 0.6;
+        flameGroup.add(outerFlame);
+
+        const innerFlame = new THREE.Mesh(
+            new THREE.ConeGeometry(0.32, 1.25, 6),
+            new THREE.MeshBasicMaterial({ color: 0xfef08a })
+        );
+        innerFlame.position.y = 0.45;
+        flameGroup.add(innerFlame);
+
+        g.add(flameGroup);
+        this._torchFlames.push(flameGroup);
+
+        const r = chamberR - 1.6;
+        g.position.set(Math.sin(angle) * r, floorY + 11.2, -Math.cos(angle) * r);
+        g.rotation.y = -angle;
+        return g;
+    }
+
+    /**
+     * Build a unique, gap-free chamber shell per (mapName, roomId) whose floor, walls,
+     * and ceiling reflect the geometry of the current map (curved/twisted on Möbius,
+     * sloped/domed on Dodecahedron & Risk, wet sloped basin on Waterslide).
+     */
+    _rebuildChamberShell(roomId, mapName, tunnelAngles = []) {
         const sig = `${mapName}:${roomId}`;
         if (this._shellSignature === sig) return;
         this._shellSignature = sig;
@@ -124,28 +183,28 @@ export class FirstPersonCave {
         while (this.shellGroup.children.length > 0) {
             this.shellGroup.remove(this.shellGroup.children[0]);
         }
+        this._torchFlames = [];
 
-        // Seed from mapName + roomId
         let mapHash = 17;
         for (let i = 0; i < mapName.length; i++) {
             mapHash = (mapHash * 31 + mapName.charCodeAt(i)) >>> 0;
         }
         const rng = this._seededRng(mapHash ^ (roomId * 2654435761));
 
-        // Per-room color palette variation (brown dirt, gray rock, green moss)
+        // Darker earthy palettes (brown dirt, gray rock, subtle green moss)
         const dirtPalettes = [
-            ['#5c3d28', ['#3b2416', '#744f34', '#4a3220', '#2d4a22']],
-            ['#523726', ['#332014', '#6b4731', '#422c1d', '#365314']],
-            ['#64432b', ['#452b19', '#7c563a', '#4d3623', '#2f5226']],
-            ['#4b3425', ['#2e1e14', '#634532', '#3d2a1e', '#1f4421']],
-            ['#5d4230', ['#3c291c', '#775640', '#493324', '#385c27']]
+            ['#472f1f', ['#2b1a10', '#5b3c27', '#382518', '#223a1a']],
+            ['#3f2a1d', ['#24160e', '#523625', '#322015', '#2a4212']],
+            ['#4e3422', ['#331f13', '#61422c', '#3b281a', '#24401d']],
+            ['#3b281c', ['#22160f', '#4d3526', '#2e1f16', '#1a361b']],
+            ['#4a3426', ['#2e1f15', '#5d4231', '#38271c', '#2b471f']]
         ];
         const rockPalettes = [
-            ['#525861', ['#3b4048', '#68707c', '#2e333a', '#3f6212']],
-            ['#4b535e', ['#333942', '#646e7d', '#282d35', '#2d5a27']],
-            ['#595b5e', ['#3f4144', '#717478', '#303236', '#365314']],
-            ['#4a5054', ['#32373a', '#626a6f', '#272b2e', '#2e5929']],
-            ['#565350', ['#3c3936', '#6e6a66', '#2e2b29', '#3f6212']]
+            ['#3d424a', ['#282c32', '#515862', '#1f2328', '#2e4710']],
+            ['#383e47', ['#23272e', '#4c5460', '#1b1f25', '#22441e']],
+            ['#444649', ['#2d2f32', '#575a5e', '#222427', '#2a4010']],
+            ['#373c40', ['#23272a', '#4a5054', '#1c1f22', '#23441f']],
+            ['#423f3d', ['#2b2927', '#55524f', '#211f1d', '#2e4710']]
         ];
         const dPal = dirtPalettes[Math.floor(rng() * dirtPalettes.length)];
         const rPal = rockPalettes[Math.floor(rng() * rockPalettes.length)];
@@ -153,77 +212,77 @@ export class FirstPersonCave {
         const dirtTex = this._makeMottledTexture(dPal[0], dPal[1], rng);
         const rockTex = this._makeMottledTexture(rPal[0], rPal[1], rng);
 
-        const chamberR = 44 + (rng() - 0.5) * 4;
-        const wallH = 30 + (rng() - 0.5) * 4;
+        const chamberR = 44 + (rng() - 0.5) * 3;
+        const wallH = 34 + (rng() - 0.5) * 3;
         const twistPhase = rng() * Math.PI * 2;
+        this._chamberR = chamberR;
 
-        // Helper for map-shaped floor elevation at (x, z)
+        // Map-shaped floor elevation function (smooth, bounded, zero gaps)
         const floorHeightAt = (x, z) => {
             const dist = Math.hypot(x, z);
             const normR = Math.min(1, dist / chamberR);
             const ang = Math.atan2(x, -z);
             if (mapName === 'mobius') {
-                // Saddle-curved & twisted Möbius strip floor
-                return Math.sin(ang * 2 + twistPhase) * 3.8 * normR + Math.cos(ang - twistPhase) * 1.4 * normR;
+                return Math.sin(ang * 2 + twistPhase) * 3.2 * normR + Math.cos(ang - twistPhase) * 1.1 * normR;
             } else if (mapName === 'waterslide') {
-                // Gently banked wet stone basin sloping down forward
-                return -normR * normR * 2.2 - (z / chamberR) * 1.6;
+                return -normR * normR * 2.0 - (z / chamberR) * 1.4;
             } else {
-                // Dodecahedron / Risk: subtle convex stone mound so passages dip/rise around the chamber
-                return -normR * normR * 2.4 + Math.sin(ang * 3 + roomId) * 0.9 * normR;
+                return -normR * normR * 2.0 + Math.sin(ang * 3 + roomId) * 0.75 * normR;
             }
         };
+        this._floorHeightFn = floorHeightAt;
 
-        // 1. Subdivided terrain floor shaped to match the map
-        const floorGeo = new THREE.PlaneGeometry(chamberR * 2.25, chamberR * 2.25, 24, 24);
+        // 1. Wide subdivided floor extending well past wall radius so NO gap can ever appear
+        const floorGeo = new THREE.PlaneGeometry(chamberR * 2.6, chamberR * 2.6, 26, 26);
         floorGeo.rotateX(-Math.PI / 2);
         const fPos = floorGeo.attributes.position;
         for (let i = 0; i < fPos.count; i++) {
             const x = fPos.getX(i);
             const z = fPos.getZ(i);
-            const bump = (Math.sin(x * 0.25 + roomId) * Math.cos(z * 0.25 + roomId * 2)) * 0.45;
+            const bump = (Math.sin(x * 0.24 + roomId) * Math.cos(z * 0.24 + roomId * 2)) * 0.38;
             fPos.setY(i, floorHeightAt(x, z) + bump);
         }
         floorGeo.computeVertexNormals();
 
         const floorMat = new THREE.MeshStandardMaterial({
             map: dirtTex,
-            roughness: mapName === 'waterslide' ? 0.52 : 0.95,
-            metalness: mapName === 'waterslide' ? 0.12 : 0.03
+            roughness: mapName === 'waterslide' ? 0.58 : 0.96,
+            metalness: mapName === 'waterslide' ? 0.08 : 0.02,
+            side: THREE.DoubleSide
         });
         const floor = new THREE.Mesh(floorGeo, floorMat);
+        floor.frustumCulled = false;
         this.shellGroup.add(floor);
 
-        // 2. Irregular rocky chamber walls shaped to match map curvature
-        const wallGeo = new THREE.CylinderGeometry(chamberR * 0.95, chamberR * 1.04, wallH, 28, 6, true);
+        // 2. Tall seamless rocky chamber walls extending deep below the floor (y = -12) so Möbius never shows a void!
+        const totalWallH = wallH + 16;
+        const wallGeo = new THREE.CylinderGeometry(chamberR * 0.96, chamberR * 1.03, totalWallH, 30, 8, true);
         const wPos = wallGeo.attributes.position;
         for (let i = 0; i < wPos.count; i++) {
             const x = wPos.getX(i);
             const y = wPos.getY(i);
             const z = wPos.getZ(i);
             const ang = Math.atan2(x, z);
-            const jitter = 1.0 + Math.sin(ang * 5 + roomId) * 0.04 + Math.cos(y * 0.35 + roomId) * 0.035;
+            const jitter = 1.0 + Math.sin(ang * 5 + roomId) * 0.032 + Math.cos(y * 0.32 + roomId) * 0.025;
             wPos.setX(i, x * jitter);
             wPos.setZ(i, z * jitter);
-            if (mapName === 'mobius') {
-                wPos.setY(i, y + Math.sin(ang * 2 + twistPhase) * 3.0);
-            }
         }
         wallGeo.computeVertexNormals();
 
         const wallMat = new THREE.MeshStandardMaterial({
             map: rockTex,
-            roughness: mapName === 'waterslide' ? 0.65 : 0.92,
-            metalness: mapName === 'waterslide' ? 0.1 : 0.05,
+            roughness: mapName === 'waterslide' ? 0.72 : 0.94,
+            metalness: mapName === 'waterslide' ? 0.08 : 0.04,
             side: THREE.BackSide,
             flatShading: true
         });
         const wall = new THREE.Mesh(wallGeo, wallMat);
-        wall.position.y = wallH * 0.5 - 2;
+        wall.position.y = totalWallH * 0.5 - 12;
+        wall.frustumCulled = false;
         this.shellGroup.add(wall);
 
-        // 3. Domed/curved rock ceiling
-        const ceilGeo = new THREE.SphereGeometry(chamberR * 1.06, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+        // 3. Domed/curved rock ceiling overlapping cleanly with upper wall
+        const ceilGeo = new THREE.SphereGeometry(chamberR * 1.08, 22, 10, 0, Math.PI * 2, 0, Math.PI * 0.55);
         const cPos = ceilGeo.attributes.position;
         for (let i = 0; i < cPos.count; i++) {
             const x = cPos.getX(i);
@@ -231,54 +290,46 @@ export class FirstPersonCave {
             const z = cPos.getZ(i);
             if (mapName === 'mobius') {
                 const ang = Math.atan2(x, -z);
-                cPos.setY(i, y + Math.sin(ang * 2 + twistPhase) * 3.2);
+                cPos.setY(i, y + Math.sin(ang * 2 + twistPhase) * 2.6);
             }
         }
         ceilGeo.computeVertexNormals();
         const ceil = new THREE.Mesh(ceilGeo, wallMat);
         ceil.position.y = wallH - 12;
         ceil.scale.set(1, 0.5, 1);
+        ceil.frustumCulled = false;
         this.shellGroup.add(ceil);
 
         // 4. Randomized stalactites hanging from ceiling
         const stalMat = new THREE.MeshStandardMaterial({
-            color: rng() > 0.5 ? 0x626a75 : 0x565d66,
-            roughness: 0.88,
+            color: rng() > 0.5 ? 0x4b525c : 0x424850,
+            roughness: 0.9,
             flatShading: true
         });
-        const stalCount = 12 + Math.floor(rng() * 10);
+        const stalCount = 10 + Math.floor(rng() * 9);
         for (let i = 0; i < stalCount; i++) {
             const ang = rng() * Math.PI * 2;
             const r = 10 + rng() * (chamberR - 14);
-            const len = 4.0 + rng() * 9.5;
-            const cone = new THREE.Mesh(new THREE.ConeGeometry(0.9 + rng() * 1.3, len, 6), stalMat);
+            const len = 3.8 + rng() * 8.5;
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(0.85 + rng() * 1.2, len, 6), stalMat);
             cone.rotation.x = Math.PI;
-            const ceilY = wallH - 2.5 - (r / chamberR) * 4;
+            const ceilY = wallH - 3.0 - (r / chamberR) * 4;
             cone.position.set(Math.cos(ang) * r, ceilY - len * 0.45, Math.sin(ang) * r);
             this.shellGroup.add(cone);
         }
 
-        // 5. Randomized green moss clusters, boulders & occasional cave crystals
-        const mossPalette = [0x3f6212, 0x2f5e24, 0x4d7c0f, 0x166534];
+        // 5. Natural green moss patches & gray cave boulders only (no colored crystal spikes!)
+        const mossPalette = [0x365314, 0x264b1d, 0x3f6212, 0x1a472a];
         const boulderMat = new THREE.MeshStandardMaterial({
-            color: 0x4b5563,
-            roughness: 0.94,
-            flatShading: true
-        });
-        const crystalColor = [0x38bdf8, 0xa855f7, 0x34d399, 0xfbbf24][Math.floor(rng() * 4)];
-        const crystalMat = new THREE.MeshStandardMaterial({
-            color: crystalColor,
-            emissive: crystalColor,
-            emissiveIntensity: 0.35,
-            roughness: 0.25,
-            metalness: 0.2,
+            color: 0x3d444e,
+            roughness: 0.95,
             flatShading: true
         });
 
-        const propCount = 14 + Math.floor(rng() * 10);
+        const propCount = 12 + Math.floor(rng() * 8);
         for (let i = 0; i < propCount; i++) {
             const ang = rng() * Math.PI * 2;
-            const r = chamberR - 5 - rng() * 11;
+            const r = chamberR - 5 - rng() * 10;
             const px = Math.cos(ang) * r;
             const pz = Math.sin(ang) * r;
             const py = floorHeightAt(px, pz);
@@ -289,88 +340,117 @@ export class FirstPersonCave {
                 flatShading: true
             });
             const moss = new THREE.Mesh(
-                new THREE.DodecahedronGeometry(1.6 + rng() * 2.2, 0),
+                new THREE.DodecahedronGeometry(1.5 + rng() * 2.0, 0),
                 mossMat
             );
-            moss.scale.set(1.5, 0.38, 1.3);
-            moss.position.set(px, py + 0.35, pz);
+            moss.scale.set(1.6, 0.28, 1.4);
+            moss.position.set(px, py + 0.22, pz);
             this.shellGroup.add(moss);
 
             if (rng() < 0.35) {
-                const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8 + rng() * 1.8, 0), boulderMat);
-                rock.scale.set(1.1, 0.72, 1.0);
-                rock.position.set(px * 0.94, py + 1.0, pz * 0.94);
+                const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5 + rng() * 1.6, 0), boulderMat);
+                rock.scale.set(1.15, 0.68, 1.0);
+                rock.position.set(px * 0.95, py + 0.8, pz * 0.95);
                 this.shellGroup.add(rock);
-            } else if (rng() < 0.2) {
-                // Small glowing cave crystal cluster for per-room landmark variety
-                const crys = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.8 + rng() * 1.8, 5), crystalMat);
-                crys.position.set(px * 0.92, py + 1.2, pz * 0.92);
-                crys.rotation.z = (rng() - 0.5) * 0.5;
-                this.shellGroup.add(crys);
             }
         }
 
-        // Vary torchlight warmth subtly per room
-        const torchHues = [0xff9b42, 0xffad5c, 0xff8938, 0xfbbf24, 0xff9f68];
+        // 6. Mount 3-4 visible flickering 3D wall torches in wall spaces away from tunnels
+        const torchCount = 4;
+        const baseTorchOffset = rng() * Math.PI * 0.5;
+        for (let i = 0; i < torchCount; i++) {
+            const candidateAng = this._normalizeAngle(baseTorchOffset + (i * Math.PI * 2) / torchCount);
+            const tooCloseToTunnel = tunnelAngles.some(ta => Math.abs(this._normalizeAngle(ta - candidateAng)) < 0.42);
+            if (!tooCloseToTunnel) {
+                const tx = Math.sin(candidateAng) * (chamberR - 2);
+                const tz = -Math.cos(candidateAng) * (chamberR - 2);
+                const ty = floorHeightAt(tx, tz);
+                const torch = this._createWallTorch(candidateAng, chamberR, ty);
+                this.shellGroup.add(torch);
+            }
+        }
+
+        // Warm flickering torchlight hue variation per room
+        const torchHues = [0xff8c32, 0xff9b42, 0xff7b29, 0xf59e0b];
         this.torchLight.color.setHex(torchHues[Math.floor(rng() * torchHues.length)]);
     }
 
     /**
-     * First-person right-hand wooden bow & knocked arrow viewmodel.
+     * Solid first-person right-hand wooden bow & iron-tipped arrow viewmodel.
+     * Uses exact CatmullRom curve coordinates so the bowstring connects cleanly tip-to-tip
+     * with solid top and bottom limbs and horn nock tips.
      */
     _createBowViewmodel() {
         const g = new THREE.Group();
 
-        const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.75 });
-        const gripMat = new THREE.MeshStandardMaterial({ color: 0x3b1f0e, roughness: 0.9 });
+        const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c3f12, roughness: 0.78 });
+        const gripMat = new THREE.MeshStandardMaterial({ color: 0x3b1f0e, roughness: 0.92 });
+        const nockMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.6 });
         const stringMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
-        const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.7 });
-        const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.85 });
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a78b, roughness: 0.75 });
+        const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x2c3e50, roughness: 0.88 });
         const ironMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.78, roughness: 0.32 });
 
-        // Curved bow arc (held vertically, slightly tilted)
-        const bowArc = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.14, 8, 22, Math.PI * 0.92), woodMat);
-        bowArc.rotation.z = -Math.PI * 0.46;
-        bowArc.rotation.y = Math.PI * 0.5;
-        bowArc.position.set(0, 0, -0.6);
-        g.add(bowArc);
+        // Exact curved bow limb spine from bottom tip -> belly grip -> top tip
+        const tipY = 1.95;
+        const tipZ = -0.35;
+        const bowCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, -tipY, tipZ),
+            new THREE.Vector3(0, -1.35, -1.45),
+            new THREE.Vector3(0, -0.55, -2.05),
+            new THREE.Vector3(0, 0, -2.18),
+            new THREE.Vector3(0, 0.55, -2.05),
+            new THREE.Vector3(0, 1.35, -1.45),
+            new THREE.Vector3(0, tipY, tipZ)
+        ]);
+        const bowLimbs = new THREE.Mesh(new THREE.TubeGeometry(bowCurve, 24, 0.11, 8, false), woodMat);
+        bowLimbs.frustumCulled = false;
+        g.add(bowLimbs);
 
-        // Leather grip
-        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.9, 8), gripMat);
-        grip.position.set(0, 0, -2.85);
+        // Horn nock tips at top and bottom of the bow where the string attaches
+        const topNock = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), nockMat);
+        topNock.position.set(0, tipY, tipZ);
+        const botNock = topNock.clone();
+        botNock.position.set(0, -tipY, tipZ);
+        g.add(topNock, botNock);
+
+        // Leather center grip
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.85, 8), gripMat);
+        grip.position.set(0, 0, -2.18);
         g.add(grip);
 
-        // Bowstring
-        const bowString = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 4.45, 6), stringMat);
-        bowString.position.set(0, 0, -0.5);
+        // Taut bowstring connecting EXACTLY from bottom nock to top nock
+        const bowString = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, tipY * 2, 6), stringMat);
+        bowString.position.set(0, 0, tipZ);
         g.add(bowString);
 
         // Knocked arrow resting on bow pointing forward (-Z)
-        const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.6, 6), woodMat);
+        const arrowShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 3.3, 6), woodMat);
         arrowShaft.rotation.x = Math.PI / 2;
-        arrowShaft.position.set(-0.18, 0.15, -2.1);
+        arrowShaft.position.set(-0.15, 0.12, -1.95);
         g.add(arrowShaft);
 
-        const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.52, 6), ironMat);
+        const arrowTip = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.5, 6), ironMat);
         arrowTip.rotation.x = -Math.PI / 2;
-        arrowTip.position.set(-0.18, 0.15, -4.05);
+        arrowTip.position.set(-0.15, 0.12, -3.75);
         g.add(arrowTip);
 
         // Right hand + forearm gripping the bow handle
-        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), skinMat);
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), skinMat);
         hand.scale.set(1.0, 0.85, 1.15);
-        hand.position.set(0.08, -0.1, -2.75);
+        hand.position.set(0.08, -0.08, -2.1);
         g.add(hand);
 
-        const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 2.4, 8), sleeveMat);
-        forearm.rotation.x = Math.PI * 0.42;
-        forearm.rotation.z = -0.25;
-        forearm.position.set(0.45, -0.75, -1.65);
+        const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 2.2, 8), sleeveMat);
+        forearm.rotation.x = Math.PI * 0.44;
+        forearm.rotation.z = -0.22;
+        forearm.position.set(0.42, -0.7, -1.05);
         g.add(forearm);
 
         // Tilt bow naturally in right-hand ready stance
-        g.rotation.z = 0.22;
-        g.rotation.y = 0.1;
+        g.rotation.z = 0.2;
+        g.rotation.y = 0.08;
+        g.traverse(obj => { obj.frustumCulled = false; });
 
         const container = new THREE.Group();
         container.add(g);
@@ -378,20 +458,21 @@ export class FirstPersonCave {
     }
 
     /**
-     * 3rd-person chase arrow with dark gray steel/iron arrowhead.
+     * 3rd-person chase arrow with dark gray steel/iron arrowhead and natural subtle fletching
+     * (no bright blue planes).
      */
     _createChaseArrow() {
         const g = new THREE.Group();
         const shaft = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.28, 0.28, 10.5, 8),
-            new THREE.MeshStandardMaterial({ color: 0xb45309, emissive: 0x2d1202, roughness: 0.55 })
+            new THREE.CylinderGeometry(0.26, 0.26, 10.2, 8),
+            new THREE.MeshStandardMaterial({ color: 0x92400e, emissive: 0x1c0a02, roughness: 0.6 })
         );
         shaft.rotation.x = Math.PI / 2;
         g.add(shaft);
 
         // Dark gray steel / iron broadhead tip
         const tip = new THREE.Mesh(
-            new THREE.ConeGeometry(0.95, 3.2, 6),
+            new THREE.ConeGeometry(0.92, 3.1, 6),
             new THREE.MeshStandardMaterial({
                 color: 0x4b5563,
                 emissive: 0x111827,
@@ -400,64 +481,70 @@ export class FirstPersonCave {
             })
         );
         tip.rotation.x = -Math.PI / 2;
-        tip.position.z = -6.5;
+        tip.position.z = -6.3;
         g.add(tip);
 
         // Iron collar ring behind the arrowhead
         const collar = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.38, 0.34, 0.7, 8),
+            new THREE.CylinderGeometry(0.36, 0.32, 0.65, 8),
             new THREE.MeshStandardMaterial({ color: 0x374151, metalness: 0.8, roughness: 0.3 })
         );
         collar.rotation.x = Math.PI / 2;
-        collar.position.z = -4.9;
+        collar.position.z = -4.8;
         g.add(collar);
 
-        // Bright fletching feathers
-        const fletchMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide });
-        const f1 = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.2), fletchMat);
-        f1.position.set(0, 0.55, 4.3);
+        // Subtle natural feathered fletching (dark crimson & off-white, trim profile)
+        const fletchMat = new THREE.MeshStandardMaterial({
+            color: 0x991b1b,
+            roughness: 0.85,
+            side: THREE.DoubleSide
+        });
+        const f1 = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.85), fletchMat);
+        f1.position.set(0, 0.42, 4.1);
         f1.rotation.y = Math.PI / 2;
-        const f2 = f1.clone();
-        f2.rotation.z = Math.PI / 2;
-        g.add(f1, f2);
+        const f2 = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.85), fletchMat);
+        f2.position.set(0.42, 0, 4.1);
+        f2.rotation.x = Math.PI / 2;
+        const f3 = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.85), fletchMat);
+        f3.position.set(-0.42, 0, 4.1);
+        f3.rotation.x = Math.PI / 2;
+        g.add(f1, f2, f3);
 
         return g;
     }
 
     /**
-     * Floating directional arrow sign + numbered badge positioned above the tunnel mouth
-     * and tilted downward-forward (~38°) so the full arrow & tip are clearly visible
-     * (instead of only seeing the back end), with a tight hitbox so clicking the ground
-     * never accidentally clicks an arrow.
+     * Floating tilted directional arrow sign + numbered badge positioned above the archway,
+     * with a tight hitbox and unmistakable hover highlight ring.
      */
-    _createNumberedArrowMesh(roomId, isViewOnly = false, isDecoy = false) {
+    _createNumberedArrowMesh(roomId, angle, isViewOnly = false, isDecoy = false) {
         const g = new THREE.Group();
 
         const baseColor = isViewOnly ? 0x64748b : (this.mode === 'shoot' ? 0xf97316 : 0xfbbf24);
-        const emissiveColor = isViewOnly ? 0x1e293b : (this.mode === 'shoot' ? 0x9a3412 : 0x92400e);
+        const emissiveColor = isViewOnly ? 0x1e293b : (this.mode === 'shoot' ? 0x7c2d12 : 0x78350f);
 
         const mat = new THREE.MeshStandardMaterial({
             color: baseColor,
             emissive: emissiveColor,
             emissiveIntensity: 0.65,
             roughness: 0.35,
-            metalness: 0.3,
+            metalness: 0.25,
             transparent: isViewOnly,
             opacity: isViewOnly ? 0.55 : 1.0
         });
 
-        // Tilted 3D directional arrow pointing downward-forward into the tunnel mouth
+        // Tilted 3D directional arrow pointing downward-forward into the black archway
         const arrowBody = new THREE.Group();
-        arrowBody.rotation.x = -0.68; // ~39° downward tilt so top surface & arrowhead are clearly visible!
+        arrowBody.rotation.x = -0.68;
 
-        const stem = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.9, 4.2), mat);
-        stem.position.set(0, 0, 1.4);
+        const stem = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.85, 3.8), mat);
+        stem.position.set(0, 0, 1.2);
         arrowBody.add(stem);
 
-        const head = new THREE.Mesh(new THREE.ConeGeometry(2.4, 3.8, 4), mat);
+        const head = new THREE.Mesh(new THREE.ConeGeometry(2.2, 3.4, 4), mat);
         head.rotation.x = -Math.PI / 2;
         head.rotation.y = Math.PI / 4;
-        head.position.set(0, 0, -2.4);
+        head.position.set(0, 0, -2.2);
         arrowBody.add(head);
 
         g.add(arrowBody);
@@ -490,90 +577,111 @@ export class FirstPersonCave {
 
         const tex = new THREE.CanvasTexture(canvas);
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-        sprite.position.set(0, 4.1, 0.3);
-        sprite.scale.set(6.4, 6.4, 1);
+        sprite.position.set(0, 3.8, 0.25);
+        sprite.scale.set(5.8, 5.8, 1);
         g.add(sprite);
 
-        // Tight hitbox strictly around the visible arrow + numbered badge (does NOT extend to ground)
+        // Hover highlight halo ring (hidden until hovered!)
+        const hoverRing = new THREE.Mesh(
+            new THREE.RingGeometry(2.85, 3.35, 24),
+            new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+        );
+        hoverRing.position.set(0, 3.8, 0.15);
+        hoverRing.visible = false;
+        g.add(hoverRing);
+
+        // Tight hitbox strictly around the visible arrow + badge (thin depth so neighboring tunnels never overlap!)
         const hitBox = new THREE.Mesh(
-            new THREE.BoxGeometry(6.8, 7.0, 5.2),
+            new THREE.BoxGeometry(5.4, 5.8, 2.4),
             new THREE.MeshBasicMaterial({ visible: false })
         );
-        hitBox.position.set(0, 2.2, 0);
-        hitBox.userData = { roomId, isViewOnly, isDecoy, arrowGroup: g, mat };
+        hitBox.position.set(0, 2.2, 0.1);
+        hitBox.userData = { roomId, angle, isViewOnly, isDecoy, arrowGroup: g, mat, hoverRing };
         g.add(hitBox);
 
         return { group: g, hitBox, mat };
     }
 
     /**
-     * Deep open rocky tunnel corridor tilted at the true uphill/downhill slope.
-     * Open at the far end (no blocking black cap) with stone ribs receding into cavern haze.
+     * Proper flat-bottomed stone archway flush inside the chamber wall (zero wall phasing!)
+     * with a pitch-black arched doorway opening. If cheatEntityType is provided, displays
+     * the miniature monster cleanly framed inside a dark den alcove in the archway!
      */
-    _createOpenTunnel(angle, slope = 0, isViewOnly = false) {
+    _createBlackArchway(angle, slope = 0, isViewOnly = false, cheatEntityType = null) {
         const arch = new THREE.Group();
-        const r = 41.0;
+        const r = this._chamberR - 3.2;
+        const ax = Math.sin(angle) * r;
+        const az = -Math.cos(angle) * r;
+        const floorY = this._floorHeightFn(ax, az);
 
-        // Corridor container tilted by slope (positive = uphill, negative = downhill)
-        const corridor = new THREE.Group();
-        corridor.rotation.x = slope;
+        const archW = 6.2; // half-width
+        const straightH = 7.4;
 
-        // Long open-ended rocky tunnel tube receding into the cave
-        const tunnelLen = 62;
-        const tubeMat = new THREE.MeshStandardMaterial({
-            color: isViewOnly ? 0x263244 : 0x282c34,
-            roughness: 0.96,
-            side: THREE.BackSide,
+        // 1. Pitch-black flat-bottomed arch opening (ShapeGeometry: straight sides + semicircle top)
+        const archShape = new THREE.Shape();
+        archShape.moveTo(-archW, -2.5);
+        archShape.lineTo(-archW, straightH);
+        archShape.absarc(0, straightH, archW, Math.PI, 0, true);
+        archShape.lineTo(archW, -2.5);
+        archShape.closePath();
+
+        const blackMat = new THREE.MeshBasicMaterial({
+            color: 0x000000,
+            side: THREE.DoubleSide
+        });
+        const blackOpening = new THREE.Mesh(new THREE.ShapeGeometry(archShape, 18), blackMat);
+        blackOpening.position.set(0, 0, -0.35);
+        arch.add(blackOpening);
+
+        // Short recessed black alcove shell behind the archway so side angles stay solid black
+        const alcoveDepth = 5.5;
+        const alcoveGeo = new THREE.ExtrudeGeometry(archShape, {
+            depth: alcoveDepth,
+            bevelEnabled: false,
+            curveSegments: 14
+        });
+        const alcove = new THREE.Mesh(alcoveGeo, new THREE.MeshBasicMaterial({
+            color: 0x000000,
+            side: THREE.BackSide
+        }));
+        alcove.position.set(0, 0, -alcoveDepth - 0.35);
+        arch.add(alcove);
+
+        // 2. Stone doorway pillars + arched keystone surround (resting solidly below floorY)
+        const stoneMat = new THREE.MeshStandardMaterial({
+            color: isViewOnly ? 0x475569 : 0x525864,
+            roughness: 0.93,
             flatShading: true
         });
-        const tube = new THREE.Mesh(
-            new THREE.CylinderGeometry(7.2, 8.2, tunnelLen, 12, 5, true),
-            tubeMat
+        const pillarH = straightH + 3.2;
+        const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(2.0, pillarH, 2.2), stoneMat);
+        leftPillar.position.set(-archW - 0.8, straightH - pillarH * 0.5, 0.25);
+        const rightPillar = leftPillar.clone();
+        rightPillar.position.x = archW + 0.8;
+        arch.add(leftPillar, rightPillar);
+
+        // Semicircular stone arch top connecting the two pillars
+        const archRim = new THREE.Mesh(new THREE.TorusGeometry(archW + 0.8, 1.15, 7, 16, Math.PI), stoneMat);
+        archRim.position.set(0, straightH, 0.25);
+        arch.add(archRim);
+
+        // Subtle uphill/downhill threshold step cue on the doorway sill
+        const sill = new THREE.Mesh(
+            new THREE.BoxGeometry(archW * 2 + 1.8, 0.7, 2.8),
+            new THREE.MeshStandardMaterial({ color: isViewOnly ? 0x334155 : 0x4a3423, roughness: 0.95 })
         );
-        tube.rotation.x = Math.PI / 2;
-        tube.position.set(0, 7.2, -tunnelLen * 0.5);
-        corridor.add(tube);
+        sill.position.set(0, 0.2 + Math.sin(slope) * 1.4, 0.9);
+        sill.rotation.x = slope;
+        arch.add(sill);
 
-        // Dirt floor ramp extending down the open tunnel
-        const rampMat = new THREE.MeshStandardMaterial({
-            color: isViewOnly ? 0x334155 : 0x4a3423,
-            roughness: 0.95
-        });
-        const ramp = new THREE.Mesh(new THREE.PlaneGeometry(10.5, tunnelLen), rampMat);
-        ramp.rotation.x = -Math.PI / 2;
-        ramp.position.set(0, 0.35, -tunnelLen * 0.5);
-        corridor.add(ramp);
+        // 3. In Cheat Mode / Game Over: frame the monster cleanly inside a lit cutout in the black arch!
+        if (cheatEntityType) {
+            const mini = this._createMiniEntity(cheatEntityType);
+            mini.position.set(0, 0.5, 0.85);
+            arch.add(mini);
+        }
 
-        // Sequential rocky arch ribs receding down the tunnel for strong depth cues
-        const ribMat = new THREE.MeshStandardMaterial({
-            color: isViewOnly ? 0x64748b : 0x58606b,
-            roughness: 0.92,
-            flatShading: true
-        });
-        const ribDepths = [0.5, -14, -29, -45];
-        ribDepths.forEach((zOff, idx) => {
-            const scale = 1.0 - idx * 0.04;
-            const rib = new THREE.Mesh(new THREE.TorusGeometry(7.7 * scale, 1.35, 6, 12, Math.PI), ribMat);
-            rib.position.set(0, 7.0, zOff);
-            corridor.add(rib);
-        });
-
-        // Subtle distant cavernous glow at the far end so the tunnel looks open & inviting
-        const distantGlow = new THREE.Mesh(
-            new THREE.CircleGeometry(6.2, 12),
-            new THREE.MeshBasicMaterial({
-                color: isViewOnly ? 0x1e293b : 0x1b2430,
-                transparent: true,
-                opacity: 0.75
-            })
-        );
-        distantGlow.position.set(0, 6.8, -tunnelLen + 1);
-        corridor.add(distantGlow);
-
-        arch.add(corridor);
-
-        // Place archway around chamber perimeter facing inward
-        arch.position.set(Math.sin(angle) * r, 0, -Math.cos(angle) * r);
+        arch.position.set(ax, floorY, az);
         arch.rotation.y = -angle;
         return arch;
     }
@@ -582,37 +690,37 @@ export class FirstPersonCave {
         const g = new THREE.Group();
         if (type === 'wumpus') {
             const body = new THREE.Mesh(
-                new THREE.DodecahedronGeometry(3.8, 0),
-                new THREE.MeshStandardMaterial({ color: 0x2a0808, emissive: 0x450a0a, flatShading: true })
+                new THREE.DodecahedronGeometry(3.2, 0),
+                new THREE.MeshStandardMaterial({ color: 0x3a0c0c, emissive: 0x5c0e0e, emissiveIntensity: 0.8, flatShading: true })
             );
-            body.position.y = 4.2;
+            body.position.y = 3.8;
             g.add(body);
             const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2200 });
-            const eL = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), eyeMat);
-            eL.position.set(-1.3, 5.2, 3.2);
+            const eL = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), eyeMat);
+            eL.position.set(-1.1, 4.6, 2.6);
             const eR = eL.clone();
-            eR.position.x = 1.3;
+            eR.position.x = 1.1;
             g.add(eL, eR);
         } else if (type === 'pit') {
             const hole = new THREE.Mesh(
-                new THREE.CircleGeometry(4.2, 16),
-                new THREE.MeshBasicMaterial({ color: 0x000000 })
+                new THREE.CircleGeometry(3.4, 16),
+                new THREE.MeshBasicMaterial({ color: 0x050505 })
             );
             hole.rotation.x = -Math.PI / 2;
-            hole.position.y = 0.25;
+            hole.position.y = 0.45;
             g.add(hole);
             const rim = new THREE.Mesh(
-                new THREE.TorusGeometry(4.3, 0.4, 8, 20),
+                new THREE.TorusGeometry(3.5, 0.38, 8, 20),
                 new THREE.MeshBasicMaterial({ color: 0xffa726 })
             );
             rim.rotation.x = Math.PI / 2;
-            rim.position.y = 0.3;
+            rim.position.y = 0.5;
             g.add(rim);
         } else if (type === 'bats') {
-            const batMat = new THREE.MeshStandardMaterial({ color: 0x7e22ce, emissive: 0x3b0764 });
+            const batMat = new THREE.MeshStandardMaterial({ color: 0x9333ea, emissive: 0x581c87, emissiveIntensity: 0.9 });
             for (let i = -1; i <= 1; i += 2) {
-                const b = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 8), batMat);
-                b.position.set(i * 2.5, 11.5 + (i > 0 ? 1 : 0), 0);
+                const b = new THREE.Mesh(new THREE.SphereGeometry(1.15, 8, 8), batMat);
+                b.position.set(i * 2.1, 8.2 + (i > 0 ? 0.8 : 0), 0);
                 g.add(b);
             }
         }
@@ -634,7 +742,6 @@ export class FirstPersonCave {
         if (d.lengthSq() < 1e-5) return { angle: 0, slope: 0 };
         d.normalize();
 
-        // Local surface normal ("up") at room p0
         let up = p0.clone();
         if (up.lengthSq() < 1e-4) {
             up.set(0, 1, 0);
@@ -642,24 +749,21 @@ export class FirstPersonCave {
             up.normalize();
         }
 
-        // Consistent north/east tangent frame on the map surface
         const worldRef = Math.abs(up.y) > 0.92 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
         const east = new THREE.Vector3().crossVectors(worldRef, up).normalize();
         const north = new THREE.Vector3().crossVectors(up, east).normalize();
 
         const xComp = d.dot(east);
         const zComp = d.dot(north);
-        const angle = Math.atan2(xComp, zComp); // 0 = north (-Z), +PI/2 = east (+X)
+        const angle = Math.atan2(xComp, zComp);
 
-        // Compute uphill/downhill slope from 3D height delta + map geometry
         let slope = 0;
         const mapName = mapData.name || 'standard';
         if (mapName === 'waterslide') {
             slope = isViewOnly ? 0.24 : -0.22;
         } else {
-            // Blend true world-Y climb with subtle polyhedral dip so dodecahedron tunnels visibly go uphill/downhill
             const verticalClimb = THREE.MathUtils.clamp((p1.y - p0.y) / Math.max(20, p1.distanceTo(p0)), -0.7, 0.7);
-            slope = THREE.MathUtils.clamp(verticalClimb * 0.38, -0.28, 0.28);
+            slope = THREE.MathUtils.clamp(verticalClimb * 0.36, -0.26, 0.26);
         }
 
         return { angle, slope };
@@ -694,17 +798,11 @@ export class FirstPersonCave {
         this.targetYaw += deltaRadians;
     }
 
-    /**
-     * Smoothly turn camera to face a specific azimuth angle (e.g. clicking an off-screen badge).
-     */
     faceAngle(targetAngle) {
         const delta = this._normalizeAngle(targetAngle - this.targetYaw);
         this.targetYaw += delta;
     }
 
-    /**
-     * Animate walking down the chosen tunnel before transitioning into the destination room.
-     */
     animateWalk(path, onComplete) {
         if (!this.active || !path || path.length < 2) {
             if (onComplete) onComplete();
@@ -715,7 +813,6 @@ export class FirstPersonCave {
         const tunnelAngle = opt ? opt.angle : this.currentYaw;
         const tunnelSlope = opt ? opt.slope : 0;
 
-        // Shortest turn toward the chosen tunnel
         const deltaYaw = this._normalizeAngle(tunnelAngle - this.currentYaw);
         this.targetYaw = this.currentYaw + deltaYaw;
 
@@ -725,14 +822,11 @@ export class FirstPersonCave {
             tunnelAngle,
             tunnelSlope,
             startTime: performance.now(),
-            duration: 520,
+            duration: 500,
             onComplete
         };
     }
 
-    /**
-     * Animate the 3rd-person arrow launching forward down the tunnel.
-     */
     animateArrowFlight(flightPath, onComplete) {
         if (!this.active || !flightPath || flightPath.length < 2) {
             if (onComplete) onComplete();
@@ -746,7 +840,7 @@ export class FirstPersonCave {
 
         this._arrowFlightAnim = {
             startTime: performance.now(),
-            duration: 420,
+            duration: 400,
             onComplete
         };
     }
@@ -758,8 +852,6 @@ export class FirstPersonCave {
         this._lastRoomId = status ? status.hunter : null;
         this.rebuildRoom();
 
-        // When arriving in a new room, gently orient yaw toward the first traversable exit
-        // (preferring one that isn't straight back to the room we just came from)
         if (status && prevRoom !== status.hunter && this._currentOptions.length > 0 && this.mode === 'move') {
             const forwardOpt = this._currentOptions.find(o => !o.isViewOnly && o.roomId !== prevRoom)
                 || this._currentOptions.find(o => !o.isViewOnly)
@@ -772,10 +864,6 @@ export class FirstPersonCave {
         }
     }
 
-    /**
-     * Reconstruct chamber shell, open sloped tunnels at true map cardinal directions,
-     * tilted numbered directional arrows, and miniature entities.
-     */
     rebuildRoom() {
         while (this.dynamicGroup.children.length > 0) {
             this.dynamicGroup.remove(this.dynamicGroup.children[0]);
@@ -796,10 +884,7 @@ export class FirstPersonCave {
         const roomData = rooms[previewRoomId];
         if (!roomData) return;
 
-        // Rebuild per-room randomized & map-shaped chamber shell
-        this._rebuildChamberShell(previewRoomId, mapName);
-
-        // Build directional options
+        // Build directional options first so torches avoid tunnel archway angles
         let options = [];
         const isBeyondSightInHard = isShootMode && this.difficulty === 'hardest' && this._shootPath.length >= 1;
 
@@ -839,21 +924,24 @@ export class FirstPersonCave {
                 options.push({ roomId: id, isViewOnly: !isShootMode, isDecoy: false, angle: dir.angle, slope: dir.slope });
             }
 
-            // Ensure no two tunnels overlap too tightly (< 0.42 rad apart) while keeping true cardinal order
+            // Separate close arches (>= 0.52 rad apart) so arches & hitboxes never overlap (e.g. on Waterslide)
             options.sort((a, b) => a.angle - b.angle);
-            for (let pass = 0; pass < 3; pass++) {
+            for (let pass = 0; pass < 4; pass++) {
                 for (let i = 0; i < options.length; i++) {
                     const next = options[(i + 1) % options.length];
                     let gap = next.angle - options[i].angle;
                     if (i === options.length - 1) gap += Math.PI * 2;
-                    if (gap < 0.46) {
-                        const push = (0.46 - gap) * 0.5;
+                    if (gap < 0.52) {
+                        const push = (0.52 - gap) * 0.5;
                         options[i].angle = this._normalizeAngle(options[i].angle - push);
                         next.angle = this._normalizeAngle(next.angle + push);
                     }
                 }
             }
         }
+
+        // Rebuild per-room randomized & map-shaped chamber shell (passing tunnel angles so torches don't collide)
+        this._rebuildChamberShell(previewRoomId, mapName, options.map(o => o.angle));
 
         this._currentOptions = options;
         const showEntities = this.difficulty === 'tutorial' || status.status !== 'PLAYING';
@@ -862,44 +950,38 @@ export class FirstPersonCave {
             const angle = opt.angle;
             const slope = opt.slope;
 
-            // Open sloped tunnel corridor
-            const tunnel = this._createOpenTunnel(angle, slope, opt.isViewOnly);
-            this.dynamicGroup.add(tunnel);
+            let cheatEntityType = null;
+            if (showEntities) {
+                if (opt.roomId === status.wumpus) cheatEntityType = 'wumpus';
+                else if (status.pits.includes(opt.roomId)) cheatEntityType = 'pit';
+                else if (status.bats.includes(opt.roomId)) cheatEntityType = 'bats';
+            }
 
-            // Tilted numbered directional arrow mounted cleanly above the tunnel mouth (never on the ground!)
-            const { group: arrowGroup, hitBox } = this._createNumberedArrowMesh(opt.roomId, opt.isViewOnly, opt.isDecoy);
-            const arrowDist = 30;
-            const arrowY = 12.2 + Math.sin(slope) * 4.5;
-            arrowGroup.position.set(Math.sin(angle) * arrowDist, arrowY, -Math.cos(angle) * arrowDist);
+            // Flush pitch-black stone archway (with framed monster alcove in Cheat Mode)
+            const archway = this._createBlackArchway(angle, slope, opt.isViewOnly, cheatEntityType);
+            this.dynamicGroup.add(archway);
+
+            // Tilted numbered directional arrow mounted cleanly above the archway
+            const { group: arrowGroup, hitBox } = this._createNumberedArrowMesh(
+                opt.roomId,
+                angle,
+                opt.isViewOnly,
+                opt.isDecoy
+            );
+            const arrowDist = this._chamberR - 11.5;
+            const ax = Math.sin(angle) * arrowDist;
+            const az = -Math.cos(angle) * arrowDist;
+            const localFloorY = this._floorHeightFn(ax, az);
+            arrowGroup.position.set(ax, localFloorY + 12.6, az);
             arrowGroup.rotation.y = -angle;
             this.dynamicGroup.add(arrowGroup);
             this.clickableArrows.push(hitBox);
-
-            // Miniature scaled entity down the open tunnel in Cheat Mode or Game Over
-            if (showEntities) {
-                let entityType = null;
-                if (opt.roomId === status.wumpus) entityType = 'wumpus';
-                else if (status.pits.includes(opt.roomId)) entityType = 'pit';
-                else if (status.bats.includes(opt.roomId)) entityType = 'bats';
-
-                if (entityType) {
-                    const mini = this._createMiniEntity(entityType);
-                    const eDist = 42;
-                    mini.position.set(Math.sin(angle) * eDist, Math.sin(slope) * 6, -Math.cos(angle) * eDist);
-                    mini.rotation.y = -angle;
-                    this.dynamicGroup.add(mini);
-                }
-            }
         });
     }
 
-    /**
-     * Return any tunnel options currently outside the camera's horizontal field of view
-     * so the HUD can display numbered left/right edge indicators.
-     */
     getOffscreenIndicators() {
         if (!this.active || !this._currentOptions.length) return [];
-        const halfFov = 0.62; // ~35.5° from center
+        const halfFov = 0.62;
         const result = [];
         for (const opt of this._currentOptions) {
             const delta = this._normalizeAngle(opt.angle - this.currentYaw);
@@ -919,13 +1001,31 @@ export class FirstPersonCave {
         return this.clickableArrows;
     }
 
+    isHitBoxInFront(hitBox) {
+        if (!hitBox || !hitBox.userData) return false;
+        const delta = this._normalizeAngle(hitBox.userData.angle - this.currentYaw);
+        return Math.cos(delta) > 0.25;
+    }
+
+    getHoveredHitBox() {
+        return this._hoveredArrow;
+    }
+
     setHoveredHitBox(hitBox) {
         if (this._hoveredArrow && this._hoveredArrow !== hitBox) {
             this._hoveredArrow.userData.arrowGroup.scale.setScalar(1.0);
+            if (this._hoveredArrow.userData.hoverRing) {
+                this._hoveredArrow.userData.hoverRing.visible = false;
+            }
+            this._hoveredArrow.userData.mat.emissiveIntensity = 0.65;
         }
-        this._hoveredArrow = hitBox;
-        if (hitBox && !hitBox.userData.isViewOnly) {
-            hitBox.userData.arrowGroup.scale.setScalar(1.16);
+        this._hoveredArrow = hitBox || null;
+        if (this._hoveredArrow && !this._hoveredArrow.userData.isViewOnly) {
+            this._hoveredArrow.userData.arrowGroup.scale.setScalar(1.22);
+            if (this._hoveredArrow.userData.hoverRing) {
+                this._hoveredArrow.userData.hoverRing.visible = true;
+            }
+            this._hoveredArrow.userData.mat.emissiveIntensity = 1.45;
         }
     }
 
@@ -937,8 +1037,6 @@ export class FirstPersonCave {
         const rightZ = sinY;
 
         if (this.mode === 'shoot') {
-            // Higher 3rd-person chase camera looking downward over the arrow so the shaft
-            // and dark gray steel arrowhead are clearly visible pointing forward!
             const camDist = 17.5;
             this.camera.position.set(-sinY * camDist, 16.2, cosY * camDist);
             this.camera.lookAt(sinY * 28, 7.2, -cosY * 28);
@@ -948,26 +1046,27 @@ export class FirstPersonCave {
             this.chaseArrow.position.set(sinY * arrowDist, hoverY, -cosY * arrowDist);
             this.chaseArrow.rotation.set(-0.08, -this.currentYaw, 0);
         } else {
-            // 1st-person eye level with optional walk-forward progress down the tunnel + footsteps bob
-            const baseBack = 9.5 - walkOffset;
-            const eyeY = 9.4 + walkBob + Math.sin(walkSlope) * walkOffset * 0.55;
+            const baseBack = 9.0 - walkOffset;
             const camX = -sinY * baseBack;
             const camZ = cosY * baseBack;
+            const groundY = this._floorHeightFn(camX, camZ);
+            const eyeY = groundY + 9.2 + walkBob + Math.sin(walkSlope) * walkOffset * 0.35;
+
             this.camera.position.set(camX, eyeY, camZ);
             this.camera.lookAt(
                 camX + sinY * 36,
-                eyeY - 1.2 + Math.sin(walkSlope) * 18,
+                eyeY - 1.1 + Math.sin(walkSlope) * 14,
                 camZ - cosY * 36
             );
 
-            // Position right-hand bow viewmodel slightly forward and to the right of the camera
-            const idleBobY = Math.sin(this._time * 2.2) * 0.12 + walkBob * 0.65;
-            const idleBobX = Math.cos(this._time * 1.1) * 0.08;
-            const fwd = 5.4;
-            const right = 2.5 + idleBobX;
+            // Position right-hand bow comfortably forward-right so top limb & string are fully visible
+            const idleBobY = Math.sin(this._time * 2.2) * 0.1 + walkBob * 0.55;
+            const idleBobX = Math.cos(this._time * 1.1) * 0.06;
+            const fwd = 6.2;
+            const right = 2.4 + idleBobX;
             this.bowGroup.position.set(
                 camX + sinY * fwd + rightX * right,
-                eyeY - 2.35 + idleBobY,
+                eyeY - 1.95 + idleBobY,
                 camZ - cosY * fwd + rightZ * right
             );
             this.bowGroup.rotation.set(0, -this.currentYaw, 0);
@@ -988,8 +1087,8 @@ export class FirstPersonCave {
             const rawT = Math.min(1, (performance.now() - anim.startTime) / anim.duration);
             const easeT = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
             this.currentYaw = anim.startYaw + (anim.endYaw - anim.startYaw) * Math.min(1, easeT * 1.6);
-            walkOffset = easeT * 42; // walk deep into the open tunnel
-            walkBob = Math.abs(Math.sin(rawT * Math.PI * 3.5)) * 1.15;
+            walkOffset = easeT * (this._chamberR - 5);
+            walkBob = Math.abs(Math.sin(rawT * Math.PI * 3.5)) * 1.05;
             walkSlope = anim.tunnelSlope;
 
             if (rawT >= 1) {
@@ -1003,7 +1102,7 @@ export class FirstPersonCave {
             const rawT = Math.min(1, (performance.now() - anim.startTime) / anim.duration);
             const diff = this.targetYaw - this.currentYaw;
             this.currentYaw += diff * 0.25;
-            arrowLaunchOffset = rawT * 44;
+            arrowLaunchOffset = rawT * 40;
 
             if (rawT >= 1) {
                 const cb = anim.onComplete;
@@ -1012,7 +1111,6 @@ export class FirstPersonCave {
                 return;
             }
         } else {
-            // Smoothly interpolate camera yaw toward targetYaw
             const diff = this.targetYaw - this.currentYaw;
             if (Math.abs(diff) > 0.001) {
                 this.currentYaw += diff * 0.14;
@@ -1021,8 +1119,13 @@ export class FirstPersonCave {
             }
         }
 
-        // Flickering warm torchlight
-        this.torchLight.intensity = 3.2 + Math.sin(time * 9.5) * 0.28 + Math.cos(time * 17.0) * 0.16;
+        // Flicker chamber torchlight & individual wall torch flames
+        this.torchLight.intensity = 2.15 + Math.sin(time * 9.5) * 0.22 + Math.cos(time * 17.0) * 0.12;
+        for (let i = 0; i < this._torchFlames.length; i++) {
+            const fl = this._torchFlames[i];
+            const s = 0.92 + Math.sin(time * 13.0 + i * 2.1) * 0.14;
+            fl.scale.set(1.0, s, 1.0);
+        }
 
         this._applyCameraPose(walkOffset, walkBob, walkSlope, arrowLaunchOffset);
     }
