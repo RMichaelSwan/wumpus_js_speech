@@ -51,10 +51,10 @@ export class HUD {
                 </div>
                 <div class="hud-settings" id="hud-settings">
                     <select id="hud-theme" class="hud-select" title="Cave Visual Theme">
-                        <option value="christmas" selected>Theme: Christmas (Red &amp; Green)</option>
-                        <option value="solid_green">Theme: Classic Green (Solid)</option>
-                        <option value="obsidian">Theme: Obsidian Basalt (Solid)</option>
-                        <option value="desert">Theme: Desert (Solid)</option>
+                        <option value="christmas" selected>Theme: Christmas</option>
+                        <option value="solid_green">Theme: Classic Green</option>
+                        <option value="obsidian">Theme: Obsidian Basalt</option>
+                        <option value="desert">Theme: Desert</option>
                         <option value="cave">Theme: Cave</option>
                         <option value="wireframe_crystal">Theme: Neon Crystal (Translucent)</option>
                         <option value="deep_space">Theme: Deep Space (Open)</option>
@@ -119,6 +119,12 @@ export class HUD {
                     <button class="btn btn-restart" id="btn-banner-new">New Game</button>
                     <button class="btn btn-clear" id="btn-banner-hide" title="Hide banner to inspect board">✕</button>
                 </div>
+            </div>
+
+            <!-- First-Person Off-Screen Numbered Tunnel Indicators -->
+            <div class="hud-fp-offscreen" id="hud-fp-offscreen" style="display:none;">
+                <div class="fp-offscreen-col fp-offscreen-left" id="fp-offscreen-left"></div>
+                <div class="fp-offscreen-col fp-offscreen-right" id="fp-offscreen-right"></div>
             </div>
 
             <!-- First-Person Cave Rotation Controls (Visible only in secret Cave theme) -->
@@ -415,6 +421,38 @@ export class HUD {
     setFirstPersonVisible(visible) {
         const bar = this.container.querySelector('#hud-fp-bar');
         if (bar) bar.style.display = visible ? 'flex' : 'none';
+        const off = this.container.querySelector('#hud-fp-offscreen');
+        if (off) {
+            off.style.display = visible ? 'flex' : 'none';
+            if (!visible) {
+                const l = off.querySelector('#fp-offscreen-left');
+                const r = off.querySelector('#fp-offscreen-right');
+                if (l) l.innerHTML = '';
+                if (r) r.innerHTML = '';
+            }
+        }
+    }
+
+    updateFirstPersonOffscreen(indicators, onSelectAngle) {
+        const leftCol = this.container.querySelector('#fp-offscreen-left');
+        const rightCol = this.container.querySelector('#fp-offscreen-right');
+        if (!leftCol || !rightCol) return;
+        leftCol.innerHTML = '';
+        rightCol.innerHTML = '';
+
+        for (const item of indicators) {
+            const btn = document.createElement('button');
+            btn.className = `fp-offscreen-badge${item.isViewOnly ? ' view-only' : ''}`;
+            btn.title = item.isViewOnly
+                ? `Room ${item.roomId} (View Only — click to look)`
+                : `Turn toward Room ${item.roomId}`;
+            btn.textContent = item.side === 'left' ? `◀ ${item.roomId}` : `${item.roomId} ▶`;
+            btn.addEventListener('click', () => {
+                if (onSelectAngle) onSelectAngle(item.angle);
+            });
+            if (item.side === 'left') leftCol.appendChild(btn);
+            else rightCol.appendChild(btn);
+        }
     }
 
     addShootTarget(roomId) {

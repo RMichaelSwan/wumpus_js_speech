@@ -508,6 +508,17 @@ export class WumpusViz {
         }
     }
 
+    faceFirstPersonAngle(angle) {
+        if (this.isFirstPerson && this.firstPerson) {
+            this.firstPerson.faceAngle(angle);
+        }
+    }
+
+    setOffscreenIndicatorCallback(cb) {
+        this._onOffscreenUpdate = cb;
+        this._lastOffscreenSig = '';
+    }
+
     setTutorialHighlightRoom(roomId) {
         if (this._tutorialHighlightRoomId && this._tutorialHighlightRoomId !== roomId) {
             this.caveGraph.highlightNode(this._tutorialHighlightRoomId, false);
@@ -588,6 +599,10 @@ export class WumpusViz {
             if (onComplete) onComplete();
             return;
         }
+        if (this.isFirstPerson && this.firstPerson) {
+            this.firstPerson.animateWalk(path, onComplete);
+            return;
+        }
         const positions = path.map(id => this.caveGraph.nodeMeshes.get(id).position);
         this.markers.animatePlayerMove(positions, onComplete);
     }
@@ -598,6 +613,10 @@ export class WumpusViz {
     animateArrowShoot(flightPath, onComplete) {
         if (!this.isSupported) {
             if (onComplete) onComplete();
+            return;
+        }
+        if (this.isFirstPerson && this.firstPerson) {
+            this.firstPerson.animateArrowFlight(flightPath, onComplete);
             return;
         }
         const positions = flightPath.map(id => this.caveGraph.nodeMeshes.get(id).position);
@@ -613,6 +632,14 @@ export class WumpusViz {
 
         if (this.isFirstPerson) {
             this.firstPerson.update(time * 0.001);
+            if (this._onOffscreenUpdate) {
+                const inds = this.firstPerson.getOffscreenIndicators();
+                const sig = inds.map(i => `${i.side}:${i.roomId}:${i.isViewOnly ? 1 : 0}`).join('|');
+                if (sig !== this._lastOffscreenSig) {
+                    this._lastOffscreenSig = sig;
+                    this._onOffscreenUpdate(inds);
+                }
+            }
             this.renderer.render(this.scene, this.camera);
             return;
         }

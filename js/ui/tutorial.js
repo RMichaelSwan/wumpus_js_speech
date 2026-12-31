@@ -72,6 +72,7 @@ export class GuidedTutorial {
 
         this.app.stopReplay(false);
         this.app.hud.hideEndBanner();
+        this.app._wasTutorialGame = true;
         this.app.viz.setDifficultyMode('tutorial');
         this.app.hud.setDifficultyValue('tutorial');
 

@@ -33,6 +33,9 @@ class App {
             mapData: MAP_DATA[this.currentMapName],
             onNodeSelected: (roomId, meta) => this.handleNodeSelected(roomId, meta)
         });
+        this.viz.setOffscreenIndicatorCallback((inds) => {
+            this.hud.updateFirstPersonOffscreen(inds, (angle) => this.viz.faceFirstPersonAngle(angle));
+        });
 
         this.hud = new HUD(document.getElementById('hud-overlay'), {
             onActionChange: (mode) => {
@@ -72,6 +75,7 @@ class App {
                 if (this.tutorial) this.tutorial.onActionCompleted('fire');
             },
             onStartFromModal: (difficulty) => {
+                this._wasTutorialGame = false;
                 this.viz.setDifficultyMode(difficulty);
                 this.hud.setDifficultyValue(difficulty);
                 this.startNewGame();
@@ -117,6 +121,12 @@ class App {
                 this.hud.setFirstPersonVisible(theme === 'cave');
                 this.viz.setFirstPersonShootPath(this.hud.currentMode, this.hud.shootTargets);
                 this.viz.updateState(this.game.getStatus());
+                if (theme === 'cave' && this.viz.firstPerson) {
+                    this.hud.updateFirstPersonOffscreen(
+                        this.viz.firstPerson.getOffscreenIndicators(),
+                        (angle) => this.viz.faceFirstPersonAngle(angle)
+                    );
+                }
                 this.terminal.print(`Visual theme set to: <b>${theme}</b>`);
             },
             onNodeScaleChange: (scale) => {
@@ -213,6 +223,11 @@ class App {
             this.tutorial.stop();
         }
         this.stopReplay(false);
+        if (this._wasTutorialGame) {
+            this._wasTutorialGame = false;
+            this.viz.setDifficultyMode('normal');
+            this.hud.setDifficultyValue('normal');
+        }
         if (this._savedDifficultyBeforeReplay) {
             this.viz.setDifficultyMode(this._savedDifficultyBeforeReplay);
             const diffSel = document.getElementById('hud-difficulty');
@@ -312,6 +327,9 @@ class App {
         this.viz = new WumpusViz(canvas, {
             mapData: MAP_DATA[this.currentMapName],
             onNodeSelected: (roomId, meta) => this.handleNodeSelected(roomId, meta)
+        });
+        this.viz.setOffscreenIndicatorCallback((inds) => {
+            this.hud.updateFirstPersonOffscreen(inds, (angle) => this.viz.faceFirstPersonAngle(angle));
         });
         this.viz.setTheme(prevTheme);
         this.viz.setDifficultyMode(prevDifficulty);
