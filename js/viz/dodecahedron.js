@@ -135,7 +135,7 @@ export class CaveGraph {
         this.tunnelMap = new Map();  // 'min-max' -> cylinder mesh
         this.bodyMesh = null;
         this._arrowTexture = null;
-        this.nodeScale = 1.25;
+        this.nodeScale = 1.5;
 
         this._buildGraph();
     }
@@ -665,8 +665,8 @@ export class CaveGraph {
         return Array.from(this.nodeMeshes.values()).map(n => n.sphere);
     }
 
-    setNodeScale(scale = 1.25) {
-        this.nodeScale = Math.max(0.6, Math.min(2.2, Number(scale) || 1.25));
+    setNodeScale(scale = 1.5) {
+        this.nodeScale = Math.max(0.6, Math.min(2.5, Number(scale) || 1.5));
         for (const node of this.nodeMeshes.values()) {
             node.sphere.scale.setScalar(this.nodeScale);
             node.ring.scale.setScalar(this.nodeScale);
@@ -686,9 +686,8 @@ export class CaveGraph {
         node.ring.material.opacity = active ? 0.9 : 0.0;
         node.ring.material.color.setHex(color);
 
-        const isCurrent = Boolean(node.sprite.userData.isCurrent);
-        if (active && !isCurrent) {
-            // Bring room number cleanly on top of Wumpus/pit/bat models while hovered
+        if (active) {
+            // Bring room number & sensory icons cleanly on top of any model (including player) while hovered
             node.sprite.material.depthTest = false;
             node.sprite.renderOrder = 10;
             node.sprite.material.opacity = 1.0;

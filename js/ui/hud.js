@@ -68,7 +68,7 @@ export class HUD {
                     <button class="btn btn-zoom active" id="btn-auto-zoom" title="Toggle camera auto-zoom on move">Zoom: ON</button>
                     <label class="hud-slider-wrap" title="Adjust node &amp; number size">
                         <span>Size</span>
-                        <input type="range" id="hud-node-size" min="0.7" max="2.0" step="0.05" value="1.25">
+                        <input type="range" id="hud-node-size" min="0.9" max="2.1" step="0.05" value="1.5">
                     </label>
                 </div>
             </div>

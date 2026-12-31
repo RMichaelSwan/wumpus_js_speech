@@ -67,7 +67,13 @@ class App {
             onDifficultyChange: (mode) => {
                 this.viz.setDifficultyMode(mode);
                 this.viz.updateState(this.game.getStatus());
-                this.terminal.print(`Difficulty set to: ${mode.toUpperCase()}`);
+                if (mode === 'hardest') {
+                    this.terminal.clear();
+                    this.terminal.print('Difficulty set to: <b>HARDEST (Classic)</b> — log clears every turn.');
+                    this.terminal.printStatus(this.game.getStatus());
+                } else {
+                    this.terminal.print(`Difficulty set to: ${mode.toUpperCase()}`);
+                }
             },
             onThemeChange: (theme) => {
                 this.viz.setTheme(theme);
@@ -254,7 +260,7 @@ class App {
         const prevTheme = this.viz.caveGraph ? this.viz.caveGraph.currentThemeKey : 'christmas';
         const prevDifficulty = this.viz.difficulty ? this.viz.difficulty.getMode() : 'normal';
         const prevAutoZoom = this.viz.autoZoom;
-        const prevNodeScale = this.viz.caveGraph ? this.viz.caveGraph.nodeScale : 1.25;
+        const prevNodeScale = this.viz.caveGraph ? this.viz.caveGraph.nodeScale : 1.5;
 
         const canvas = document.getElementById('c');
         this.viz = new WumpusViz(canvas, {
@@ -335,19 +341,25 @@ class App {
     _playSenseEffects(status, startDelayMs = 420) {
         if (!status) return;
         let delay = startDelayMs;
+        let isFirstVoice = true;
         if (status.nearPit) {
+            const clearQueue = isFirstVoice;
+            isFirstVoice = false;
             setTimeout(() => this.sfx.playSenseDraft(), delay);
-            setTimeout(() => this.sfx.speakWarning('I hear a draft!'), delay + 950);
+            setTimeout(() => this.sfx.speakWarning('I hear a draft!', { clearQueue }), delay + 950);
             delay += 1700;
         }
         if (status.nearBats) {
+            const clearQueue = isFirstVoice;
+            isFirstVoice = false;
             setTimeout(() => this.sfx.playSenseBats(), delay);
-            setTimeout(() => this.sfx.speakWarning('I hear bats!'), delay + 420);
+            setTimeout(() => this.sfx.speakWarning('I hear bats!', { clearQueue }), delay + 420);
             delay += 1200;
         }
         if (status.nearWumpus) {
+            const clearQueue = isFirstVoice;
             setTimeout(() => this.sfx.playSenseWumpus(), delay);
-            setTimeout(() => this.sfx.speakWarning('I smell a wumpus!'), delay + 520);
+            setTimeout(() => this.sfx.speakWarning('I smell a wumpus!', { clearQueue }), delay + 520);
         }
     }
 
@@ -397,6 +409,10 @@ class App {
             }
         } else if (res.result === ActionResult.MOVE_SUCCESSFUL) {
             const st = this.game.getStatus();
+            if (!options.fromReplay && this.viz.difficulty.getMode() === 'hardest') {
+                // Hard mode: clear old text every turn so players can't review history in the log
+                this.terminal.clear();
+            }
             this.terminal.printStatus(st);
             this._playSenseEffects(st, res.batsInvolved ? 720 : 420);
         }
@@ -454,6 +470,9 @@ class App {
             }
         } else if (res.result === ActionResult.WUMPUS_MISSED) {
             const st = this.game.getStatus();
+            if (!options.fromReplay && this.viz.difficulty.getMode() === 'hardest') {
+                this.terminal.clear();
+            }
             this.terminal.print("SWISH! The wumpus didn't like that. He may have moved to a quieter room.");
             this.terminal.printStatus(st);
             this._playSenseEffects(st, 500);

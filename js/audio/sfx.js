@@ -15,6 +15,24 @@ export class SoundFX {
         this.ctx = null;
         this.masterGain = null;
         this._noiseBuffer = null;
+        this._voices = [];
+        this._activeUtterances = [];
+
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            const loadVoices = () => {
+                try {
+                    this._voices = window.speechSynthesis.getVoices() || [];
+                } catch (e) {
+                    this._voices = [];
+                }
+            };
+            loadVoices();
+            if (window.speechSynthesis.addEventListener) {
+                window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+            } else {
+                window.speechSynthesis.onvoiceschanged = loadVoices;
+            }
+        }
     }
 
     _ensureContext() {
@@ -433,18 +451,28 @@ export class SoundFX {
     /**
      * Speak a short warning phrase using a cartoonish male voice via Web Speech Synthesis
      * (built-in offline OS voices, respects master volume level).
+     * Holds a reference to utterances so Chromium doesn't GC them mid-sentence.
      */
-    speakWarning(text) {
+    speakWarning(text, { clearQueue = false } = {}) {
         if (!this.enabled || this.volumeLevel === 'mute') return;
-        if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+            console.warn('SpeechSynthesis not supported in this browser.');
+            return;
+        }
         try {
             const synth = window.speechSynthesis;
+            if (clearQueue) synth.cancel();
+            if (synth.paused) synth.resume();
+
             const utter = new SpeechSynthesisUtterance(text);
+            utter.lang = 'en-US';
             utter.volume = Math.min(1, VOLUME_LEVELS[this.volumeLevel] * 1.15);
             utter.pitch = 0.78;  // deeper cartoonish male pitch
             utter.rate = 1.04;   // slightly snappy comic delivery
 
-            const voices = synth.getVoices ? synth.getVoices() : [];
+            const voices = (this._voices && this._voices.length > 0)
+                ? this._voices
+                : (synth.getVoices ? synth.getVoices() : []);
             const maleMatch = voices.find(v =>
                 /en/i.test(v.lang) &&
                 /(male|david|mark|daniel|george|fred|alex|google uk english male|bruce|ralph|thomas|guy)/i.test(v.name)
@@ -452,10 +480,24 @@ export class SoundFX {
             const englishMatch = voices.find(v => /en/i.test(v.lang));
             if (maleMatch) utter.voice = maleMatch;
             else if (englishMatch) utter.voice = englishMatch;
+            else if (voices.length === 0) {
+                console.warn('No SpeechSynthesis voices available on this system/browser for:', text);
+            }
+
+            // Retain utterance reference until finished to prevent Chromium GC cutoff
+            this._activeUtterances.push(utter);
+            const cleanup = () => {
+                this._activeUtterances = this._activeUtterances.filter(u => u !== utter);
+            };
+            utter.onend = cleanup;
+            utter.onerror = (e) => {
+                console.warn('SpeechSynthesis error:', e && e.error ? e.error : e);
+                cleanup();
+            };
 
             synth.speak(utter);
         } catch (err) {
-            // ignore synthesis errors in restricted environments
+            console.warn('SpeechSynthesis failed:', err);
         }
     }
 

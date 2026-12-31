@@ -31,6 +31,7 @@ export class DifficultyManager {
             pits,
             bats,
             exits,
+            entrances = [],
             visited,
             sensedClues,
             status: gameStatus
@@ -95,22 +96,25 @@ export class DifficultyManager {
         // 3. Update Nodes & Tunnels (Fog of War)
         const visitedSet = new Set(visited);
         const exitSet = new Set(exits);
+        const visibleEntranceSet = new Set(entrances);
 
         for (const [id, node] of caveGraph.nodeMeshes.entries()) {
             const isCurrent = id === hunter;
             const isExit = exitSet.has(id);
+            const isVisibleEntrance = visibleEntranceSet.has(id);
             const isExplored = visitedSet.has(id);
 
             let nodeVisible = true;
             let nodeOpacity = 1.0;
 
             if (this.mode === 'hardest') {
-                if (isCurrent || isExit || isGameOver) {
+                // Strict fog of war: only current room and rooms directly visible from it are shown (numbers too)
+                if (isCurrent || isExit || isVisibleEntrance || isGameOver) {
                     nodeVisible = true;
                     nodeOpacity = 1.0;
                 } else {
-                    nodeVisible = true; // show faint silhouette so player understands geometry
-                    nodeOpacity = 0.15;
+                    nodeVisible = false;
+                    nodeOpacity = 0.0;
                 }
             } else if (this.mode === 'normal') {
                 if (isCurrent || isExit || isExplored || isGameOver) {
@@ -182,24 +186,26 @@ export class DifficultyManager {
             };
 
             if (isActiveExit) {
+                tunnel.visible = true;
                 tunnel.material.color.setHex(activeColor);
                 tunnel.material.emissive.setHex(activeEmissive);
                 setTunnelAlpha(1.0, false);
             } else if (isViewOnlyWindow) {
+                tunnel.visible = true;
                 // Distinct cool translucent "window" tint showing view-only (no travel)
                 tunnel.material.color.setHex(0x7dd3fc);
                 tunnel.material.emissive.setHex(0x0c4a6e);
                 setTunnelAlpha(0.55, true);
             } else if (this.mode === 'hardest' && !isGameOver) {
-                tunnel.material.color.setHex(baseColor);
-                tunnel.material.emissive.setHex(0x000000);
-                setTunnelAlpha(0.15, true);
+                tunnel.visible = false;
             } else if (this.mode === 'normal' && !isGameOver) {
+                tunnel.visible = true;
                 const isBothExplored = visitedSet.has(u) && visitedSet.has(v);
                 tunnel.material.color.setHex(baseColor);
                 tunnel.material.emissive.setHex(isBothExplored ? baseEmissive : 0x000000);
                 setTunnelAlpha(isBothExplored ? 0.92 : 0.3, !isBothExplored);
             } else { // tutorial or game over
+                tunnel.visible = true;
                 tunnel.material.color.setHex(baseColor);
                 tunnel.material.emissive.setHex(baseEmissive);
                 setTunnelAlpha(0.85, false);

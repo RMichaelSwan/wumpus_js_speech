@@ -443,6 +443,7 @@ export class MarkerManager {
         group.add(particles);
 
         group.userData = { horizonRing, midSwirlRing, horizonGlow, particles, particleMeta };
+        group.scale.setScalar(1.3);
         group.name = 'pit';
         return group;
     }
@@ -508,6 +509,7 @@ export class MarkerManager {
         group.add(leftWing);
         group.add(rightWing);
         outer.userData = { leftWing, rightWing };
+        outer.scale.setScalar(1.3);
         outer.name = 'bat';
         return outer;
     }

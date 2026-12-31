@@ -33,6 +33,8 @@ export class WumpusViz {
             this.controls.minDistance = 150;
             this.controls.maxDistance = 650;
             this.controls.rotateSpeed = 0.8;
+            // Allow rotating camera around the current orbit point with middle mouse button too
+            this.controls.mouseButtons.MIDDLE = THREE.MOUSE.ROTATE;
         } catch (err) {
             console.warn('WebGL initialization failed:', err);
             this.isSupported = false;
@@ -52,7 +54,7 @@ export class WumpusViz {
 
         this.caveGraph = new CaveGraph(this.worldGroup, this.mapData, 'christmas');
         this.caveGraph.setTheme('christmas', this.scene, this.ambientLight);
-        this.caveGraph.setNodeScale(1.25);
+        this.caveGraph.setNodeScale(1.5);
         this.markers = new MarkerManager(this.worldGroup);
         this.difficulty = new DifficultyManager();
 
