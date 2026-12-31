@@ -549,40 +549,62 @@ export class SoundFX {
         iGain.connect(this._out());
         impact.start(now, 0, 0.12);
 
-        // 2. Character groan ("uughh...")
-        const gT = now + 0.24;
-        const groanDur = 0.72;
-        const groanOsc = ctx.createOscillator();
-        groanOsc.type = 'sawtooth';
-        groanOsc.frequency.setValueAtTime(245, gT);
-        groanOsc.frequency.exponentialRampToValueAtTime(98, gT + groanDur);
-
-        const gLfo = ctx.createOscillator();
-        gLfo.type = 'sine';
-        gLfo.frequency.setValueAtTime(6.5, gT);
-        const gLfoGain = ctx.createGain();
-        gLfoGain.gain.setValueAtTime(10, gT);
-        gLfo.connect(gLfoGain);
-        gLfoGain.connect(groanOsc.frequency);
-
+        // 2. Loud, dramatic character groan ("UUUGGHH...")
+        const gT = now + 0.22;
+        const groanDur = 0.92;
         const gFilter = ctx.createBiquadFilter();
         gFilter.type = 'lowpass';
-        gFilter.frequency.setValueAtTime(520, gT);
-        gFilter.frequency.exponentialRampToValueAtTime(190, gT + groanDur);
+        gFilter.frequency.setValueAtTime(840, gT);
+        gFilter.frequency.exponentialRampToValueAtTime(240, gT + groanDur);
+        gFilter.Q.setValueAtTime(2.6, gT);
 
         const gGain = ctx.createGain();
         gGain.gain.setValueAtTime(0.001, gT);
-        gGain.gain.linearRampToValueAtTime(0.22, gT + 0.08);
-        gGain.gain.setValueAtTime(0.18, gT + groanDur * 0.55);
+        gGain.gain.linearRampToValueAtTime(0.42, gT + 0.08);
+        gGain.gain.setValueAtTime(0.36, gT + groanDur * 0.55);
         gGain.gain.exponentialRampToValueAtTime(0.001, gT + groanDur);
 
-        groanOsc.connect(gFilter);
         gFilter.connect(gGain);
         gGain.connect(this._out());
 
-        groanOsc.start(gT);
+        const gLfo = ctx.createOscillator();
+        gLfo.type = 'sine';
+        gLfo.frequency.setValueAtTime(6.0, gT);
+        const gLfoGain = ctx.createGain();
+        gLfoGain.gain.setValueAtTime(14, gT);
+        gLfo.connect(gLfoGain);
+
+        [
+            { type: 'sawtooth', f0: 255, f1: 92 },
+            { type: 'triangle', f0: 128, f1: 52 }
+        ].forEach(({ type, f0, f1 }) => {
+            const osc = ctx.createOscillator();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f0, gT);
+            osc.frequency.exponentialRampToValueAtTime(f1, gT + groanDur);
+            gLfoGain.connect(osc.frequency);
+            osc.connect(gFilter);
+            osc.start(gT);
+            osc.stop(gT + groanDur + 0.03);
+        });
+
+        // Subtle strained breath grit on top of the groan
+        const gBreath = ctx.createBufferSource();
+        gBreath.buffer = this._noiseBuffer;
+        const gbFilter = ctx.createBiquadFilter();
+        gbFilter.type = 'bandpass';
+        gbFilter.frequency.setValueAtTime(620, gT);
+        gbFilter.Q.setValueAtTime(1.8, gT);
+        const gbGain = ctx.createGain();
+        gbGain.gain.setValueAtTime(0.001, gT);
+        gbGain.gain.linearRampToValueAtTime(0.16, gT + 0.09);
+        gbGain.gain.exponentialRampToValueAtTime(0.001, gT + groanDur);
+        gBreath.connect(gbFilter);
+        gbFilter.connect(gbGain);
+        gbGain.connect(this._out());
+        gBreath.start(gT, 0, groanDur + 0.03);
+
         gLfo.start(gT);
-        groanOsc.stop(gT + groanDur + 0.03);
         gLfo.stop(gT + groanDur + 0.03);
     }
 
