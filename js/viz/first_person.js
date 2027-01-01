@@ -1288,8 +1288,60 @@ export class FirstPersonCave {
             arrow.scale.setScalar(0.85);
             arrow.position.set(0, floorY + 11.0, 20);
             this.eventGroup.add(wumpus, arrow);
-            this._eventAnim = { type, wumpus, arrow, floorY, startTime: performance.now(), duration: 1550 };
+
+            // Multi-wave colorful fireworks burst (triggered after Wumpus finishes toppling!)
+            const fireworks = this._createFireworksBurst(new THREE.Vector3(0, floorY + 9.0, -16));
+            fireworks.group.visible = false;
+            this.eventGroup.add(fireworks.group);
+
+            this._eventAnim = { type, wumpus, arrow, fireworks, floorY, startTime: performance.now(), duration: 2850 };
         }
+    }
+
+    _createFireworksBurst(origin) {
+        const group = new THREE.Group();
+        group.position.copy(origin);
+        const palette = [0xfde047, 0xff4d6d, 0x38bdf8, 0xc084fc, 0x4ade80, 0xfb923c, 0xffffff];
+        const count = 110;
+        const positions = new Float32Array(count * 3);
+        const colors = new Float32Array(count * 3);
+        const velocities = [];
+        const delays = [];
+
+        for (let i = 0; i < count; i++) {
+            const wave = i < 45 ? 0 : (i < 80 ? 1 : 2);
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            const speed = (14 + Math.random() * 20) * (wave === 0 ? 1.0 : 0.85);
+            velocities.push(new THREE.Vector3(
+                Math.sin(phi) * Math.cos(theta) * speed,
+                Math.cos(phi) * speed + 7.5,
+                Math.sin(phi) * Math.sin(theta) * speed
+            ));
+            delays.push(wave * 0.16);
+            positions[i * 3] = 0;
+            positions[i * 3 + 1] = 0;
+            positions[i * 3 + 2] = 0;
+
+            const col = new THREE.Color(palette[i % palette.length]);
+            colors[i * 3] = col.r;
+            colors[i * 3 + 1] = col.g;
+            colors[i * 3 + 2] = col.b;
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        const mat = new THREE.PointsMaterial({
+            size: 1.45,
+            vertexColors: true,
+            transparent: true,
+            opacity: 1.0,
+            depthWrite: false
+        });
+        const points = new THREE.Points(geo, mat);
+        group.add(points);
+        return { group, points, velocities, delays, mat };
     }
 
     getOffscreenIndicators() {
@@ -1501,18 +1553,38 @@ export class FirstPersonCave {
                 );
                 this.camera.lookAt(0, ev.floorY + 5, -4);
             } else if (ev.type === 'wumpus_killed') {
-                // Arrow zips into giant scary Wumpus -> Wumpus spins & topples in defeat!
-                if (rawT < 0.32) {
-                    const ft = rawT / 0.32;
+                // Phase 1 (0..0.18): Arrow zips into giant scary Wumpus
+                // Phase 2 (0.18..0.54): Wumpus spins & topples in defeat
+                // Phase 3 (0.54..1.0): Wumpus explodes into multi-wave colorful fireworks!
+                if (rawT < 0.18) {
+                    const ft = rawT / 0.18;
                     ev.arrow.position.z = 20 - ft * 34;
-                } else {
+                } else if (rawT < 0.54) {
                     ev.arrow.visible = false;
-                    const dt = (rawT - 0.32) / 0.68;
+                    const dt = (rawT - 0.18) / 0.36;
                     ev.wumpus.rotation.y = dt * Math.PI * 3.5;
                     ev.wumpus.rotation.x = Math.min(Math.PI / 2, dt * Math.PI * 0.9);
-                    ev.wumpus.scale.setScalar(Math.max(0.35, 2.4 * (1 - dt * 0.55)));
+                    ev.wumpus.scale.setScalar(Math.max(0.4, 2.4 * (1 - dt * 0.55)));
+                } else {
+                    ev.arrow.visible = false;
+                    ev.wumpus.visible = false;
+                    const fw = ev.fireworks;
+                    fw.group.visible = true;
+                    const burstT = (rawT - 0.54) / 0.46; // 0..1
+                    const posAttr = fw.points.geometry.attributes.position;
+                    for (let i = 0; i < fw.velocities.length; i++) {
+                        const localT = Math.max(0, burstT - fw.delays[i]);
+                        const v = fw.velocities[i];
+                        const px = v.x * localT;
+                        const py = v.y * localT - 13.5 * localT * localT;
+                        const pz = v.z * localT;
+                        posAttr.setXYZ(i, px, py, pz);
+                    }
+                    posAttr.needsUpdate = true;
+                    fw.mat.opacity = Math.max(0, 1 - Math.pow(burstT, 1.8));
+                    fw.mat.size = 1.65 - burstT * 0.55;
                 }
-                this.camera.position.set(0, ev.floorY + 13, 25);
+                this.camera.position.set(0, ev.floorY + 13, 27);
                 this.camera.lookAt(0, ev.floorY + 8, -14);
             }
             return;

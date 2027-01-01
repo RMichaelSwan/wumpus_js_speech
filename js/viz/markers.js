@@ -42,7 +42,7 @@ export class MarkerManager {
             pit_fall: 4800,
             bat_snatch: 1350,
             wumpus_eat: 1400,
-            wumpus_killed: 1350
+            wumpus_killed: 2700
         };
         const anim = {
             type,
@@ -59,11 +59,62 @@ export class MarkerManager {
             anim.batOrigQuat = bat.quaternion.clone();
             bat.visible = true;
         }
+
+        // For wumpus_killed in orbital view, prepare colorful 3D fireworks burst at the Wumpus's position
+        if (type === 'wumpus_killed' && this.wumpusMesh) {
+            this._removeFireworks();
+            const palette = [0xfde047, 0xff4d6d, 0x38bdf8, 0xc084fc, 0x4ade80, 0xfb923c, 0xffffff];
+            const count = 90;
+            const positions = new Float32Array(count * 3);
+            const colors = new Float32Array(count * 3);
+            const velocities = [];
+            for (let i = 0; i < count; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                const speed = 42 + Math.random() * 58;
+                velocities.push(new THREE.Vector3(
+                    Math.sin(phi) * Math.cos(theta) * speed,
+                    Math.cos(phi) * speed,
+                    Math.sin(phi) * Math.sin(theta) * speed
+                ));
+                const col = new THREE.Color(palette[i % palette.length]);
+                colors[i * 3] = col.r;
+                colors[i * 3 + 1] = col.g;
+                colors[i * 3 + 2] = col.b;
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            const mat = new THREE.PointsMaterial({
+                size: 5.5,
+                vertexColors: true,
+                transparent: true,
+                opacity: 1.0,
+                depthWrite: false
+            });
+            const points = new THREE.Points(geo, mat);
+            points.position.copy(this.wumpusMesh.position);
+            points.visible = false;
+            this.markersGroup.add(points);
+            this._fireworksPoints = points;
+            anim.fireworks = { points, velocities, mat };
+        }
+
         this.activeEventAnimation = anim;
+    }
+
+    _removeFireworks() {
+        if (this._fireworksPoints) {
+            this.markersGroup.remove(this._fireworksPoints);
+            this._fireworksPoints.geometry.dispose();
+            this._fireworksPoints.material.dispose();
+            this._fireworksPoints = null;
+        }
     }
 
     resetEventTransforms() {
         this.activeEventAnimation = null;
+        this._removeFireworks();
         if (this.playerMesh && this.playerMesh.userData && this.playerMesh.userData.figure) {
             const fig = this.playerMesh.userData.figure;
             fig.scale.setScalar(1);
@@ -72,6 +123,7 @@ export class MarkerManager {
         }
         if (this.wumpusMesh && this.wumpusMesh.children[0]) {
             const inner = this.wumpusMesh.children[0];
+            inner.visible = true;
             inner.scale.setScalar(1);
             inner.rotation.set(Math.PI / 2, 0, 0);
             inner.position.set(0, 0, 0);
@@ -869,9 +921,28 @@ export class MarkerManager {
                     fig.position.z = -pt * 5;
                 }
             } else if (ev.type === 'wumpus_killed' && wInner) {
-                wInner.rotation.y = t * Math.PI * 4;
-                wInner.scale.setScalar(Math.max(0.25, 1 - t * 0.65));
-                wInner.position.z = -t * 10;
+                if (t < 0.5) {
+                    const dt = t / 0.5;
+                    wInner.rotation.y = dt * Math.PI * 4;
+                    wInner.scale.setScalar(Math.max(0.3, 1 - dt * 0.6));
+                    wInner.position.z = -dt * 10;
+                } else {
+                    wInner.visible = false;
+                    if (ev.fireworks) {
+                        const fw = ev.fireworks;
+                        fw.points.visible = true;
+                        fw.points.position.copy(this.wumpusMesh.position);
+                        const bt = (t - 0.5) / 0.5;
+                        const posAttr = fw.points.geometry.attributes.position;
+                        for (let i = 0; i < fw.velocities.length; i++) {
+                            const v = fw.velocities[i];
+                            posAttr.setXYZ(i, v.x * bt, v.y * bt, v.z * bt);
+                        }
+                        posAttr.needsUpdate = true;
+                        fw.mat.opacity = Math.max(0, 1 - Math.pow(bt, 1.7));
+                        fw.mat.size = 6.2 - bt * 2.5;
+                    }
+                }
             }
         }
     }
