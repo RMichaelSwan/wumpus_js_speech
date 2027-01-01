@@ -1511,9 +1511,11 @@ export class FirstPersonCave {
         const rightZ = sinY;
 
         if (this.mode === 'shoot') {
-            const camDist = 17.5;
-            this.camera.position.set(-sinY * camDist, 16.2, cosY * camDist);
-            this.camera.lookAt(sinY * 28, 7.2, -cosY * 28);
+            // Chase camera flies forward right behind the arrow as it zips into each archway!
+            const camForward = -17.5 + arrowLaunchOffset;
+            const camY = 16.2 - Math.min(4.5, arrowLaunchOffset * 0.11);
+            this.camera.position.set(sinY * camForward, camY, -cosY * camForward);
+            this.camera.lookAt(sinY * (28 + arrowLaunchOffset), 7.2, -cosY * (28 + arrowLaunchOffset));
 
             const arrowDist = 4.0 + arrowLaunchOffset;
             const hoverY = 9.4 + Math.sin(this._time * 4.5) * 0.35;
