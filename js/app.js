@@ -288,19 +288,21 @@ class App {
             const entry = rec.history[idx];
             idx++;
             this.hud.showReplayBanner(idx, rec.history.length);
+            let moveRes = null;
             if (entry.action === 'move') {
                 this.terminal.print(`🔁 Move → Room ${entry.target}`, 'user-command');
-                this.executeMove(entry.target, { fromReplay: true });
+                moveRes = this.executeMove(entry.target, { fromReplay: true });
             } else if (entry.action === 'shoot') {
                 this.terminal.print(`🔁 Shoot → [${entry.target.join(', ')}]`, 'user-command');
                 this.executeShoot(entry.target, { fromReplay: true });
             }
-            // Give First-Person animations (turn-to-tunnel, tunnel walk, bat snatch, pit fall, fireworks) time to finish
-            const stepDelayMs = this.viz.isFirstPerson ? 2650 : 1150;
-            this._replayTimer = setTimeout(stepNext, stepDelayMs);
+            // Give animations & camera focus time to finish (extra time after a Super Bat teleport!)
+            const baseDelayMs = this.viz.isFirstPerson ? 2650 : 1850;
+            const extraDelayMs = (moveRes && moveRes.batsInvolved) ? 950 : 0;
+            this._replayTimer = setTimeout(stepNext, baseDelayMs + extraDelayMs);
         };
 
-        this._replayTimer = setTimeout(stepNext, this.viz.isFirstPerson ? 1500 : 900);
+        this._replayTimer = setTimeout(stepNext, this.viz.isFirstPerson ? 1500 : 1200);
     }
 
     stopReplay(showSummary = true) {
@@ -506,6 +508,7 @@ class App {
 
         this.hud.updateStats(this.game.getStatus());
         this.context.waitingFor = 'action';
+        return res;
     }
 
     executeShoot(roomList, options = {}) {
