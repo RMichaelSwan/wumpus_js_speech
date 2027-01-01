@@ -628,17 +628,21 @@ canvas#c {
     background: #36533c;
 }
 
-/* Shoot Path Bar */
+/* Shoot Path Bar — docked cleanly just above the bottom bar so it never blocks rooms in the center */
 .hud-shoot-bar {
+    pointer-events: auto;
     align-self: center;
+    margin-top: auto;
+    margin-bottom: 4px;
     display: flex;
     align-items: center;
     gap: 10px;
-    background: rgba(20, 10, 30, 0.85);
+    background: rgba(20, 10, 30, 0.88);
     backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     border: 1px solid #9933ff;
     border-radius: 8px;
-    padding: 8px 16px;
+    padding: 6px 14px;
     box-shadow: 0 4px 20px rgba(153, 51, 255, 0.3);
 }
 

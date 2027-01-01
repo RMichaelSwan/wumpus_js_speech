@@ -52,7 +52,8 @@ export class HUD {
                 <div class="hud-settings" id="hud-settings">
                     <select id="hud-theme" class="hud-select" title="Cave Visual Theme">
                         <option value="christmas" selected>Theme: Christmas</option>
-                        <option value="solid_green">Theme: Classic Green</option>
+                        <option value="solid_green">Theme: Forest</option>
+                        <option value="lava">Theme: Lava World</option>
                         <option value="obsidian">Theme: Obsidian Basalt</option>
                         <option value="desert">Theme: Desert</option>
                         <option value="cave">Theme: Cave</option>

@@ -26,23 +26,48 @@ export const THEMES = {
     },
     solid_green: {
         id: 'solid_green',
-        name: 'Classic Green (Solid)',
+        name: 'Forest',
         bodyVisible: true,
-        bodyType: 'phong',
+        bodyType: 'standard',
         bodyProps: {
-            color: 0x35F555,
-            specular: 0xffffff,
-            shininess: 35,
+            color: 0x1e5631,
+            roughness: 0.85,
+            metalness: 0.08,
             flatShading: true,
             transparent: false,
             opacity: 1.0
         },
-        nodeColor: 0x145a27,
-        tunnelColor: 0x1e6f35,
-        tunnelEmissive: 0x072810,
-        background: 0x0c1a12,
-        ambientLight: 0xddffdd,
-        ambientIntensity: 0.8
+        nodeColor: 0x5c4033,
+        tunnelColor: 0x2d6a4f,
+        tunnelEmissive: 0x0b2619,
+        activeTunnelColor: 0x95d5b2,
+        activeTunnelEmissive: 0x1b4332,
+        background: 0x07140d,
+        ambientLight: 0xd8f3dc,
+        ambientIntensity: 0.85
+    },
+    lava: {
+        id: 'lava',
+        name: 'Lava World',
+        bodyVisible: true,
+        bodyType: 'standard',
+        bodyProps: {
+            color: 0x1f1412,
+            emissive: 0x2c0700,
+            roughness: 0.78,
+            metalness: 0.22,
+            flatShading: true,
+            transparent: false,
+            opacity: 1.0
+        },
+        nodeColor: 0xc23414,
+        tunnelColor: 0xff5a1f,
+        tunnelEmissive: 0x7c1d00,
+        activeTunnelColor: 0xffe066,
+        activeTunnelEmissive: 0x993d00,
+        background: 0x170604,
+        ambientLight: 0xffb38a,
+        ambientIntensity: 0.85
     },
     obsidian: {
         id: 'obsidian',
@@ -427,6 +452,13 @@ export class CaveGraph {
                 );
                 const dPdv = new THREE.Vector3(ch * cu, sh, ch * su);
                 normal = new THREE.Vector3().crossVectors(dPdu, dPdv).normalize();
+                // Always orient toward the OUTSIDE of the Möbius ring so characters/obstacles
+                // match the outward camera zoom instead of sitting on the inside!
+                const radialOut = pos.clone().normalize();
+                if (normal.dot(radialOut) < 0) normal.negate();
+                if (normal.dot(radialOut) < 0.45) {
+                    normal.addScaledVector(radialOut, 0.75).normalize();
+                }
             } else {
                 normal = pos.clone().normalize();
             }
@@ -514,59 +546,83 @@ export class CaveGraph {
             }
         }
 
-        // Waterslide diagonals 16->20 and 18->19 span bottom-to-top across the outer polygon face:
-        // build a sharp 2-segment polygonal path over the outer rim (v=0) so it hugs the shape instead of cutting through.
+        // Helper to build a clean 2-segment polygonal tube routed over an exterior elbow point
+        const buildTwoSegTunnel = (elbow) => {
+            const mat = new THREE.MeshStandardMaterial({
+                color: 0x334455,
+                roughness: 0.5,
+                metalness: 0.6,
+                emissive: 0x0a1420,
+                map: oneWay ? this._getArrowDecalTexture(distance * 0.55) : null
+            });
+
+            const makeSeg = (a, b) => {
+                const len = a.distanceTo(b);
+                const seg = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, len, 10), mat);
+                seg.position.copy(a).add(b).multiplyScalar(0.5);
+                seg.setRotationFromQuaternion(
+                    new THREE.Quaternion().setFromUnitVectors(
+                        new THREE.Vector3(0, 1, 0),
+                        b.clone().sub(a).normalize()
+                    )
+                );
+                seg.renderOrder = 2;
+                return seg;
+            };
+
+            const seg1 = makeSeg(p1, elbow);
+            const seg2 = makeSeg(elbow, p2);
+            const joint = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 10), mat);
+            joint.position.copy(elbow);
+            joint.renderOrder = 2;
+
+            seg1.updateMatrix();
+            seg2.updateMatrix();
+            joint.updateMatrix();
+            const inv = new THREE.Matrix4().copy(seg1.matrix).invert();
+            seg2.applyMatrix4(inv);
+            joint.applyMatrix4(inv);
+            seg1.add(seg2);
+            seg1.add(joint);
+            return seg1;
+        };
+
+        // Waterslide: lift any chord that cuts through the pentagonal torus body (including 16-20, 18-19, 19-20)
         if (this.mapData.name === 'waterslide') {
             const key = u < v ? `${u}-${v}` : `${v}-${u}`;
+            const midAngle = Math.atan2(mid.z, mid.x);
             if (key === '16-20' || key === '18-19') {
-                const mat = new THREE.MeshStandardMaterial({
-                    color: 0x334455,
-                    roughness: 0.5,
-                    metalness: 0.6,
-                    emissive: 0x0a1420,
-                    map: oneWay ? this._getArrowDecalTexture(distance * 0.55) : null
-                });
-
-                const midAngle = Math.atan2(mid.z, mid.x);
-                const outerRimR = 165; // just outside the pentagonal torus outer spine (R=122 + r=37 -> 159)
-                const elbow = new THREE.Vector3(
+                const outerRimR = 165;
+                return buildTwoSegTunnel(new THREE.Vector3(
                     Math.cos(midAngle) * outerRimR,
                     0,
                     Math.sin(midAngle) * outerRimR
-                );
+                ));
+            }
+            // Check if midpoint dips inside the torus tube (major R=122, minor r=37)
+            const spinePt = new THREE.Vector3(Math.cos(midAngle) * 122, 0, Math.sin(midAngle) * 122);
+            const fromSpine = mid.clone().sub(spinePt);
+            if (fromSpine.length() < 39.5) {
+                const pushDir = fromSpine.lengthSq() > 1e-4
+                    ? fromSpine.normalize()
+                    : new THREE.Vector3(Math.cos(midAngle), 0.35, Math.sin(midAngle)).normalize();
+                const elbow = spinePt.clone().addScaledVector(pushDir, 44.5);
+                return buildTwoSegTunnel(elbow);
+            }
+        }
 
-                // Root mesh holds the shared material so difficulty.js updates color/opacity automatically
-                const makeSeg = (a, b) => {
-                    const len = a.distanceTo(b);
-                    const seg = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, len, 10), mat);
-                    seg.position.copy(a).add(b).multiplyScalar(0.5);
-                    seg.setRotationFromQuaternion(
-                        new THREE.Quaternion().setFromUnitVectors(
-                            new THREE.Vector3(0, 1, 0),
-                            b.clone().sub(a).normalize()
-                        )
-                    );
-                    seg.renderOrder = 2;
-                    return seg;
-                };
-
-                const seg1 = makeSeg(p1, elbow);
-                const seg2 = makeSeg(elbow, p2);
-                const joint = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 10), mat);
-                joint.position.copy(elbow);
-                joint.renderOrder = 2;
-
-                // Attach seg2 and joint directly as children of seg1 (in seg1 local space)
-                // so difficulty.js updates all segments automatically via shared seg1.material
-                seg1.updateMatrix();
-                seg2.updateMatrix();
-                joint.updateMatrix();
-                const inv = new THREE.Matrix4().copy(seg1.matrix).invert();
-                seg2.applyMatrix4(inv);
-                joint.applyMatrix4(inv);
-                seg1.add(seg2);
-                seg1.add(joint);
-                return seg1;
+        // Risk: lift any chord that passes inside the convex hull (e.g. 17-19, 18-20) cleanly outside the surface
+        if (this.mapData.name === 'risk' && this.bodyMesh) {
+            const midLen = mid.length();
+            const avgLen = (p1.length() + p2.length()) * 0.5;
+            if (midLen < avgLen * 0.96 && midLen > 1e-3) {
+                const ray = new THREE.Raycaster(new THREE.Vector3(0, 0, 0), mid.clone().normalize());
+                const hits = ray.intersectObject(this.bodyMesh, false);
+                const hullDist = hits.length > 0 ? hits[0].distance : avgLen;
+                if (midLen < hullDist + 2) {
+                    const elbow = mid.clone().normalize().multiplyScalar(Math.max(hullDist, avgLen * 0.98) + 9);
+                    return buildTwoSegTunnel(elbow);
+                }
             }
         }
 
