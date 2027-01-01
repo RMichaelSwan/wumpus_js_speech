@@ -299,14 +299,23 @@ class App {
                 this.terminal.print(`🔁 Move → Room ${entry.target}`, 'user-command');
                 moveRes = this.executeMove(entry.target, { fromReplay: true });
             } else if (entry.action === 'shoot') {
-                this.terminal.print(`🔁 Shoot → [${entry.target.join(', ')}]`, 'user-command');
                 shootRes = this.executeShoot(entry.target, { fromReplay: true });
+                const aimedStr = entry.target.join(', ');
+                const actualRooms = (shootRes && shootRes.flightPath && shootRes.flightPath.length > 1)
+                    ? shootRes.flightPath.slice(1)
+                    : [];
+                const actualStr = actualRooms.join(', ');
+                if (actualRooms.length > 0 && actualStr !== aimedStr) {
+                    this.terminal.print(`🔁 Shoot → aimed [${aimedStr}] (arrow flew → [${actualStr}])`, 'user-command');
+                } else {
+                    this.terminal.print(`🔁 Shoot → [${aimedStr}]`, 'user-command');
+                }
             }
-            // Give animations & camera focus time to finish (extra time after Super Bat teleport or multi-room FP arrow flight!)
+            // Give animations & camera focus time to finish (extra time after Super Bat teleport or multi-room arrow flight!)
             const baseDelayMs = this.viz.isFirstPerson ? 2650 : 1850;
             let extraDelayMs = (moveRes && moveRes.batsInvolved) ? 950 : 0;
-            if (this.viz.isFirstPerson && shootRes && shootRes.flightPath && shootRes.flightPath.length > 2) {
-                extraDelayMs += (shootRes.flightPath.length - 2) * 1050;
+            if (shootRes && shootRes.flightPath && shootRes.flightPath.length > 2) {
+                extraDelayMs += (shootRes.flightPath.length - 2) * (this.viz.isFirstPerson ? 1050 : 520);
             }
             this._replayTimer = setTimeout(stepNext, baseDelayMs + extraDelayMs);
         };

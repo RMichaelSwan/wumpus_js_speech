@@ -720,7 +720,7 @@ export class MarkerManager {
             return;
         }
 
-        const durationPerSegment = 220; // ms per room hop
+        const durationPerSegment = 480; // ms per room hop (paced so orbital camera can follow clearly)
         const totalDuration = (roomPositions.length - 1) * durationPerSegment;
         const startTime = performance.now();
 

@@ -795,6 +795,19 @@ export class WumpusViz {
 
         this.markers.update(time * 0.001);
 
+        // In Orbital mode, smoothly rotate the cave to follow the arrow during flight so the action isn't missed!
+        if (this.markers.activeArrowAnimation && this.markers.arrowMesh.visible) {
+            const arrowLocal = this.markers.arrowMesh.position;
+            if (arrowLocal.lengthSq() > 1e-4) {
+                const camDir = this.camera.position.clone().normalize();
+                const arrowWorldDir = arrowLocal.clone().normalize().applyQuaternion(this.worldGroup.quaternion);
+                const qDelta = new THREE.Quaternion().setFromUnitVectors(arrowWorldDir, camDir);
+                const targetQuat = qDelta.multiply(this.worldGroup.quaternion.clone());
+                this.worldGroup.quaternion.slerp(targetQuat, 0.12);
+                this.cameraAnimation = null;
+            }
+        }
+
         this.renderer.render(this.scene, this.camera);
     }
 }
