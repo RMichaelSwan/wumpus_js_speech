@@ -30,6 +30,35 @@ export class MarkerManager {
         // Active animations
         this.activeMoveAnimation = null;
         this.activeArrowAnimation = null;
+        this.activeEventAnimation = null;
+    }
+
+    /**
+     * Trigger dramatic 3D event animations on the normal 3D cave board:
+     * 'pit_fall' | 'bat_snatch' | 'wumpus_eat' | 'wumpus_killed'
+     */
+    playEventAnimation(type) {
+        this.activeEventAnimation = {
+            type,
+            startTime: performance.now(),
+            duration: type === 'bat_snatch' ? 950 : 1250
+        };
+    }
+
+    resetEventTransforms() {
+        this.activeEventAnimation = null;
+        if (this.playerMesh && this.playerMesh.userData && this.playerMesh.userData.figure) {
+            const fig = this.playerMesh.userData.figure;
+            fig.scale.setScalar(1);
+            fig.rotation.set(Math.PI / 2, 0, 0);
+            fig.position.z = 0;
+        }
+        if (this.wumpusMesh && this.wumpusMesh.children[0]) {
+            const inner = this.wumpusMesh.children[0];
+            inner.scale.setScalar(1);
+            inner.rotation.set(Math.PI / 2, 0, 0);
+            inner.position.set(0, 0, 0);
+        }
     }
 
     _createPlayerMesh() {
@@ -739,6 +768,42 @@ export class MarkerManager {
                 const cb = anim.onComplete;
                 this.activeArrowAnimation = null;
                 if (cb) cb();
+            }
+        }
+
+        // Dramatic 3D board event animations (pit fall, bat snatch, wumpus eat, wumpus killed)
+        if (this.activeEventAnimation) {
+            const ev = this.activeEventAnimation;
+            const t = Math.min(1, (now - ev.startTime) / ev.duration);
+            const fig = this.playerMesh && this.playerMesh.userData ? this.playerMesh.userData.figure : null;
+            const wInner = this.wumpusMesh ? this.wumpusMesh.children[0] : null;
+
+            if (ev.type === 'pit_fall' && fig) {
+                fig.rotation.z = t * Math.PI * 6;
+                fig.position.z = -t * 24;
+                fig.scale.setScalar(Math.max(0.02, 1 - t * 0.96));
+            } else if (ev.type === 'bat_snatch' && fig) {
+                const lift = Math.sin(t * Math.PI) * 34;
+                fig.position.z = lift;
+                fig.rotation.z = Math.sin(t * Math.PI * 4) * 0.45;
+                if (t >= 1) {
+                    fig.position.z = 0;
+                    fig.rotation.z = 0;
+                    this.activeEventAnimation = null;
+                }
+            } else if (ev.type === 'wumpus_eat') {
+                if (wInner) {
+                    wInner.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.45);
+                    wInner.position.z = Math.sin(t * Math.PI) * 14;
+                }
+                if (fig) {
+                    fig.rotation.z = t * Math.PI * 5;
+                    fig.scale.setScalar(Math.max(0.02, 1 - t * 0.96));
+                }
+            } else if (ev.type === 'wumpus_killed' && wInner) {
+                wInner.rotation.y = t * Math.PI * 4;
+                wInner.scale.setScalar(Math.max(0.25, 1 - t * 0.65));
+                wInner.position.z = -t * 10;
             }
         }
     }

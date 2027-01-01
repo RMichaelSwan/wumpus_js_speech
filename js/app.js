@@ -323,6 +323,11 @@ class App {
         const prevAutoZoom = this.viz.autoZoom;
         const prevNodeScale = this.viz.caveGraph ? this.viz.caveGraph.nodeScale : 1.5;
 
+        // Dispose previous WumpusViz cleanly (stops old RAF loop & listeners so no ghost highlights/hints!)
+        if (this.viz && this.viz.dispose) {
+            this.viz.dispose();
+        }
+
         const canvas = document.getElementById('c');
         this.viz = new WumpusViz(canvas, {
             mapData: MAP_DATA[this.currentMapName],
@@ -449,10 +454,17 @@ class App {
             return;
         }
 
-        // Animate move along path and zoom to destination
+        // Animate move along path and zoom to destination, then trigger outcome event animation
         this.viz.animatePlayerMove(res.path, () => {
             this.viz.updateState(this.game.getStatus());
             this.viz.focusOnRoom(res.finalRoom, true);
+            if (res.result === ActionResult.FELL_IN_PIT) {
+                this.viz.playEventAnimation('pit_fall');
+            } else if (res.result === ActionResult.MET_WUMPUS) {
+                this.viz.playEventAnimation('wumpus_eat');
+            } else if (res.batsInvolved) {
+                this.viz.playEventAnimation('bat_snatch');
+            }
         });
 
         // Play 8-bit sound effects matching outcome
@@ -507,11 +519,16 @@ class App {
             return;
         }
 
-        // Animate arrow trajectory
+        // Animate arrow trajectory, then play Wumpus-killed animation if hit
         if (res.flightPath && res.flightPath.length > 1) {
             this.viz.animateArrowShoot(res.flightPath, () => {
                 this.viz.updateState(this.game.getStatus());
+                if (res.result === ActionResult.WUMPUS_KILLED) {
+                    this.viz.playEventAnimation('wumpus_killed');
+                }
             });
+        } else if (res.result === ActionResult.WUMPUS_KILLED) {
+            this.viz.playEventAnimation('wumpus_killed');
         }
 
         // Play arrow swish

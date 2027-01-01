@@ -30,6 +30,8 @@ export class FirstPersonCave {
         this._chamberR = 44;
         this._floorHeightFn = () => 0;
         this._torchFlames = [];
+        this._torchCones = [];
+        this._pitVortices = [];
 
         // Interactive archways, directional arrows, and miniature entities
         this.dynamicGroup = new THREE.Group();
@@ -37,6 +39,11 @@ export class FirstPersonCave {
         this.clickableArrows = [];
         this._currentOptions = []; // { roomId, angle, slope, isViewOnly, isDecoy }
         this._hoveredArrow = null;
+
+        // 3rd-person dramatic event animations (pit fall, bat snatch, wumpus eat, wumpus killed)
+        this.eventGroup = new THREE.Group();
+        this.group.add(this.eventGroup);
+        this._eventAnim = null;
 
         // First-person right-hand bow viewmodel (visible in move mode)
         this.bowGroup = this._createBowViewmodel();
@@ -164,6 +171,20 @@ export class FirstPersonCave {
         g.add(flameGroup);
         this._torchFlames.push(flameGroup);
 
+        // Atmospheric downward-projecting volumetric light triangle/pyramid cone from the torch
+        const coneMat = new THREE.MeshBasicMaterial({
+            color: 0xffb347,
+            transparent: true,
+            opacity: 0.13,
+            depthWrite: false,
+            side: THREE.DoubleSide
+        });
+        const lightCone = new THREE.Mesh(new THREE.ConeGeometry(4.4, 13.5, 4, 1, true), coneMat);
+        lightCone.position.set(0, -3.5, 2.2);
+        lightCone.rotation.y = Math.PI / 4;
+        g.add(lightCone);
+        this._torchCones.push(lightCone);
+
         const r = chamberR - 1.6;
         g.position.set(Math.sin(angle) * r, floorY + 11.2, -Math.cos(angle) * r);
         g.rotation.y = -angle;
@@ -184,6 +205,7 @@ export class FirstPersonCave {
             this.shellGroup.remove(this.shellGroup.children[0]);
         }
         this._torchFlames = [];
+        this._torchCones = [];
 
         let mapHash = 17;
         for (let i = 0; i < mapName.length; i++) {
@@ -702,20 +724,52 @@ export class FirstPersonCave {
             eR.position.x = 1.1;
             g.add(eL, eR);
         } else if (type === 'pit') {
+            // Obvious glowing swirling black-hole vortex with rushing wind particles
             const hole = new THREE.Mesh(
-                new THREE.CircleGeometry(3.4, 16),
-                new THREE.MeshBasicMaterial({ color: 0x050505 })
+                new THREE.CircleGeometry(4.4, 18),
+                new THREE.MeshBasicMaterial({ color: 0x020100, side: THREE.DoubleSide })
             );
             hole.rotation.x = -Math.PI / 2;
-            hole.position.y = 0.45;
+            hole.position.y = 0.5;
             g.add(hole);
-            const rim = new THREE.Mesh(
-                new THREE.TorusGeometry(3.5, 0.38, 8, 20),
-                new THREE.MeshBasicMaterial({ color: 0xffa726 })
+
+            const outerRim = new THREE.Mesh(
+                new THREE.TorusGeometry(4.5, 0.45, 8, 22),
+                new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
             );
-            rim.rotation.x = Math.PI / 2;
-            rim.position.y = 0.5;
-            g.add(rim);
+            outerRim.rotation.x = Math.PI / 2;
+            outerRim.position.y = 0.6;
+            g.add(outerRim);
+
+            const innerRim = new THREE.Mesh(
+                new THREE.TorusGeometry(2.7, 0.32, 8, 18),
+                new THREE.MeshBasicMaterial({ color: 0xff8c00 })
+            );
+            innerRim.rotation.x = Math.PI / 2;
+            innerRim.position.y = 0.42;
+            g.add(innerRim);
+
+            // Rushing wind/dust particles spiraling inward into the pit
+            const pCount = 28;
+            const pPositions = new Float32Array(pCount * 3);
+            const pMeta = [];
+            for (let i = 0; i < pCount; i++) {
+                const rad = 1.2 + Math.random() * 6.5;
+                const ang = Math.random() * Math.PI * 2;
+                const y = 0.6 + (rad / 7.5) * 6.2;
+                pPositions[i * 3] = Math.cos(ang) * rad;
+                pPositions[i * 3 + 1] = y;
+                pPositions[i * 3 + 2] = Math.sin(ang) * rad;
+                pMeta.push({ radius: rad, angle: ang, speed: 3.0 + Math.random() * 2.5, swirl: 3.2 + Math.random() * 2.0 });
+            }
+            const pGeo = new THREE.BufferGeometry();
+            pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+            const pPoints = new THREE.Points(
+                pGeo,
+                new THREE.PointsMaterial({ color: 0xfde68a, size: 0.55, transparent: true, opacity: 0.9 })
+            );
+            g.add(pPoints);
+            this._pitVortices.push({ outerRim, innerRim, particles: pPoints, meta: pMeta, maxR: 7.5, maxY: 6.5 });
         } else if (type === 'bats') {
             const batMat = new THREE.MeshStandardMaterial({ color: 0x9333ea, emissive: 0x581c87, emissiveIntensity: 0.9 });
             for (let i = -1; i <= 1; i += 2) {
@@ -850,6 +904,9 @@ export class FirstPersonCave {
         this._lastStatus = status;
         this._lastMapData = mapData;
         this._lastRoomId = status ? status.hunter : null;
+        if (status && status.status === 'PLAYING' && this._eventAnim && this._eventAnim.type !== 'bat_snatch') {
+            this._clearEventAnim();
+        }
         this.rebuildRoom();
 
         if (status && prevRoom !== status.hunter && this._currentOptions.length > 0 && this.mode === 'move') {
@@ -870,6 +927,7 @@ export class FirstPersonCave {
         }
         this.clickableArrows = [];
         this._currentOptions = [];
+        this._pitVortices = [];
         this._hoveredArrow = null;
 
         if (!this._lastStatus || !this._lastMapData) return;
@@ -943,6 +1001,11 @@ export class FirstPersonCave {
         // Rebuild per-room randomized & map-shaped chamber shell (passing tunnel angles so torches don't collide)
         this._rebuildChamberShell(previewRoomId, mapName, options.map(o => o.angle));
 
+        // If the player is standing in a Pit room, transform the room floor into a gaping bottomless abyss!
+        if (status.pits && status.pits.includes(previewRoomId)) {
+            this._addRoomPitAbyss();
+        }
+
         this._currentOptions = options;
         const showEntities = this.difficulty === 'tutorial' || status.status !== 'PLAYING';
 
@@ -977,6 +1040,150 @@ export class FirstPersonCave {
             this.dynamicGroup.add(arrowGroup);
             this.clickableArrows.push(hitBox);
         });
+    }
+
+    /**
+     * Transform the center of the current chamber into a huge gaping bottomless pit vortex.
+     */
+    _addRoomPitAbyss() {
+        const pitG = new THREE.Group();
+        const floorY = this._floorHeightFn(0, 0);
+
+        const abyss = new THREE.Mesh(
+            new THREE.CircleGeometry(18.5, 28),
+            new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide })
+        );
+        abyss.rotation.x = -Math.PI / 2;
+        abyss.position.y = floorY + 0.35;
+        pitG.add(abyss);
+
+        const outerRim = new THREE.Mesh(
+            new THREE.TorusGeometry(18.5, 1.0, 10, 32),
+            new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+        );
+        outerRim.rotation.x = Math.PI / 2;
+        outerRim.position.y = floorY + 0.55;
+        pitG.add(outerRim);
+
+        const innerRim = new THREE.Mesh(
+            new THREE.TorusGeometry(11.5, 0.7, 8, 24),
+            new THREE.MeshBasicMaterial({ color: 0xff8c00 })
+        );
+        innerRim.rotation.x = Math.PI / 2;
+        innerRim.position.y = floorY - 1.5;
+        pitG.add(innerRim);
+
+        const pCount = 55;
+        const pPositions = new Float32Array(pCount * 3);
+        const pMeta = [];
+        for (let i = 0; i < pCount; i++) {
+            const rad = 2.5 + Math.random() * 19;
+            const ang = Math.random() * Math.PI * 2;
+            const y = floorY + (rad / 20) * 11;
+            pPositions[i * 3] = Math.cos(ang) * rad;
+            pPositions[i * 3 + 1] = y;
+            pPositions[i * 3 + 2] = Math.sin(ang) * rad;
+            pMeta.push({ radius: rad, angle: ang, speed: 5.5 + Math.random() * 4.0, swirl: 2.8 + Math.random() * 2.0 });
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+        const pPoints = new THREE.Points(
+            pGeo,
+            new THREE.PointsMaterial({ color: 0xfde68a, size: 0.9, transparent: true, opacity: 0.92 })
+        );
+        pitG.add(pPoints);
+        this._pitVortices.push({ outerRim, innerRim, particles: pPoints, meta: pMeta, maxR: 21, maxY: 11, baseY: floorY });
+        this.dynamicGroup.add(pitG);
+    }
+
+    /**
+     * Build a stylized 3rd-person hunter figure for dramatic event animations.
+     */
+    _createMiniHunter() {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(
+            new THREE.CylinderGeometry(1.1, 1.4, 3.6, 8),
+            new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.7 })
+        );
+        body.position.y = 2.2;
+        const head = new THREE.Mesh(
+            new THREE.SphereGeometry(1.1, 10, 10),
+            new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.7 })
+        );
+        head.position.y = 4.9;
+        const hat = new THREE.Mesh(
+            new THREE.ConeGeometry(1.5, 1.6, 8),
+            new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 })
+        );
+        hat.position.y = 6.2;
+        g.add(body, head, hat);
+        return g;
+    }
+
+    _clearEventAnim() {
+        this._eventAnim = null;
+        while (this.eventGroup.children.length > 0) {
+            this.eventGroup.remove(this.eventGroup.children[0]);
+        }
+        if (this.active) {
+            this.bowGroup.visible = (this.mode !== 'shoot');
+        }
+    }
+
+    /**
+     * Play a dramatic 3rd-person event animation inside the first-person cave:
+     * 'pit_fall' | 'bat_snatch' | 'wumpus_eat' | 'wumpus_killed'
+     */
+    playEventAnimation(type) {
+        if (!this.active) return;
+        this._clearEventAnim();
+        this.bowGroup.visible = false;
+
+        const floorY = this._floorHeightFn(0, 0);
+
+        if (type === 'pit_fall') {
+            const hunter = this._createMiniHunter();
+            hunter.position.set(11, floorY + 2, 0);
+            this.eventGroup.add(hunter);
+            this._eventAnim = { type, hunter, floorY, startTime: performance.now(), duration: 1550 };
+        } else if (type === 'bat_snatch') {
+            const hunter = this._createMiniHunter();
+            hunter.position.set(0, floorY + 0.5, 0);
+            const bats = new THREE.Group();
+            const batMat = new THREE.MeshStandardMaterial({ color: 0x9333ea, emissive: 0x581c87 });
+            const wings = [];
+            for (let i = -1; i <= 1; i += 2) {
+                const b = new THREE.Group();
+                const torso = new THREE.Mesh(new THREE.SphereGeometry(1.3, 8, 8), batMat);
+                const wL = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 1.4), batMat);
+                wL.position.x = -1.8;
+                const wR = wL.clone();
+                wR.position.x = 1.8;
+                b.add(torso, wL, wR);
+                b.position.set(i * 2.6, 8.2, 0);
+                bats.add(b);
+                wings.push(wL, wR);
+            }
+            this.eventGroup.add(hunter, bats);
+            this._eventAnim = { type, hunter, bats, wings, floorY, startTime: performance.now(), duration: 1200 };
+        } else if (type === 'wumpus_eat') {
+            const wumpus = this._createMiniEntity('wumpus');
+            wumpus.scale.setScalar(2.0);
+            wumpus.position.set(0, floorY + 1.0, -24);
+            const hunter = this._createMiniHunter();
+            hunter.position.set(0, floorY + 0.4, 2);
+            this.eventGroup.add(wumpus, hunter);
+            this._eventAnim = { type, wumpus, hunter, floorY, startTime: performance.now(), duration: 1300 };
+        } else if (type === 'wumpus_killed') {
+            const wumpus = this._createMiniEntity('wumpus');
+            wumpus.scale.setScalar(1.9);
+            wumpus.position.set(0, floorY + 1.0, -14);
+            const arrow = this._createChaseArrow();
+            arrow.scale.setScalar(0.8);
+            arrow.position.set(0, floorY + 7.5, 18);
+            this.eventGroup.add(wumpus, arrow);
+            this._eventAnim = { type, wumpus, arrow, floorY, startTime: performance.now(), duration: 1450 };
+        }
     }
 
     getOffscreenIndicators() {
@@ -1119,12 +1326,101 @@ export class FirstPersonCave {
             }
         }
 
-        // Flicker chamber torchlight & individual wall torch flames
+        // Animate rushing wind/dust particles in any visible pit vortices
+        for (const v of this._pitVortices) {
+            if (v.outerRim) v.outerRim.rotation.z = time * 2.2;
+            if (v.innerRim) v.innerRim.rotation.z = -time * 3.4;
+            const posAttr = v.particles.geometry.attributes.position;
+            const baseY = v.baseY || 0;
+            for (let i = 0; i < v.meta.length; i++) {
+                const p = v.meta[i];
+                const pull = 1 + Math.max(0, v.maxR - p.radius) * 0.14;
+                p.radius -= p.speed * pull * 0.016;
+                p.angle += p.swirl * pull * 0.016;
+                if (p.radius <= 0.8) {
+                    p.radius = v.maxR * (0.75 + Math.random() * 0.25);
+                    p.angle = Math.random() * Math.PI * 2;
+                }
+                const py = baseY + 0.3 + (p.radius / v.maxR) * v.maxY;
+                posAttr.setXYZ(i, Math.cos(p.angle) * p.radius, py, Math.sin(p.angle) * p.radius);
+            }
+            posAttr.needsUpdate = true;
+        }
+
+        // Dramatic 3rd-person event animations (pit fall, bat snatch, wumpus eat, wumpus killed)
+        if (this._eventAnim) {
+            const ev = this._eventAnim;
+            const rawT = Math.min(1, (performance.now() - ev.startTime) / ev.duration);
+            if (ev.type === 'pit_fall') {
+                // Spiral hunter down into the black hole abyss like a twister and shrink away
+                const radius = (1 - rawT) * 12.0;
+                const ang = rawT * Math.PI * 6.5;
+                ev.hunter.position.set(
+                    Math.cos(ang) * radius,
+                    ev.floorY + 2.5 - rawT * 18.0,
+                    Math.sin(ang) * radius
+                );
+                ev.hunter.rotation.y = ang * 1.5;
+                ev.hunter.rotation.z = rawT * 2.5;
+                const s = Math.max(0.02, 1 - rawT * 0.95);
+                ev.hunter.scale.setScalar(s);
+                this.camera.position.set(0, ev.floorY + 22, 26);
+                this.camera.lookAt(0, ev.floorY - 2, 0);
+            } else if (ev.type === 'bat_snatch') {
+                // Bats swoop down, grab hunter, and carry him up toward the ceiling
+                const lift = rawT < 0.3 ? 0 : Math.pow((rawT - 0.3) / 0.7, 1.5) * 24;
+                ev.hunter.position.y = ev.floorY + 0.5 + lift;
+                ev.hunter.rotation.z = Math.sin(rawT * 20) * 0.25;
+                ev.bats.position.y = (rawT < 0.3 ? (1 - rawT / 0.3) * 14 : 0) + lift;
+                const flap = Math.sin(time * 24) * 0.55;
+                ev.wings.forEach((w, idx) => { w.rotation.z = idx % 2 === 0 ? flap : -flap; });
+                this.camera.position.set(0, ev.floorY + 11, 22);
+                this.camera.lookAt(0, ev.floorY + 6 + lift * 0.6, 0);
+                if (rawT >= 1) this._clearEventAnim();
+            } else if (ev.type === 'wumpus_eat') {
+                // Wumpus lunges from the shadows & chomps the hunter with camera shake
+                const lunge = Math.min(1, rawT * 1.6);
+                ev.wumpus.position.z = -24 + lunge * 24;
+                ev.wumpus.position.y = ev.floorY + 1.0 + Math.sin(lunge * Math.PI) * 5.0;
+                if (rawT > 0.55) {
+                    const shrink = Math.max(0.01, 1 - (rawT - 0.55) / 0.45);
+                    ev.hunter.scale.setScalar(shrink);
+                    ev.hunter.rotation.y += 0.35;
+                }
+                const shake = rawT > 0.45 ? (1 - rawT) * 1.8 : 0;
+                this.camera.position.set(
+                    Math.sin(time * 55) * shake,
+                    ev.floorY + 11 + Math.cos(time * 48) * shake,
+                    22
+                );
+                this.camera.lookAt(0, ev.floorY + 5, -4);
+            } else if (ev.type === 'wumpus_killed') {
+                // Arrow zips into Wumpus -> Wumpus spins & topples in defeat!
+                if (rawT < 0.32) {
+                    const ft = rawT / 0.32;
+                    ev.arrow.position.z = 18 - ft * 30;
+                } else {
+                    ev.arrow.visible = false;
+                    const dt = (rawT - 0.32) / 0.68;
+                    ev.wumpus.rotation.y = dt * Math.PI * 3.5;
+                    ev.wumpus.rotation.x = Math.min(Math.PI / 2, dt * Math.PI * 0.9);
+                    ev.wumpus.scale.setScalar(Math.max(0.2, 1.9 * (1 - dt * 0.65)));
+                }
+                this.camera.position.set(0, ev.floorY + 12, 22);
+                this.camera.lookAt(0, ev.floorY + 6, -12);
+            }
+            return;
+        }
+
+        // Flicker chamber torchlight & individual wall torch flames + volumetric light cones
         this.torchLight.intensity = 2.15 + Math.sin(time * 9.5) * 0.22 + Math.cos(time * 17.0) * 0.12;
         for (let i = 0; i < this._torchFlames.length; i++) {
             const fl = this._torchFlames[i];
             const s = 0.92 + Math.sin(time * 13.0 + i * 2.1) * 0.14;
             fl.scale.set(1.0, s, 1.0);
+            if (this._torchCones[i]) {
+                this._torchCones[i].material.opacity = 0.11 + Math.sin(time * 11.0 + i * 1.7) * 0.03;
+            }
         }
 
         this._applyCameraPose(walkOffset, walkBob, walkSlope, arrowLaunchOffset);

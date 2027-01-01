@@ -79,6 +79,9 @@ export class WumpusViz {
         this._isDragging = false;
         this._hoveredNodeId = null;
         this._tutorialHighlightRoomId = null;
+        this._disposed = false;
+        this._rafId = null;
+        this._cleanupFns = [];
 
         if (this.isSupported && this.renderer) {
             this._setupInteraction();
@@ -86,7 +89,32 @@ export class WumpusViz {
             // Animation loop
             this._lastTime = 0;
             this._animate = this._animate.bind(this);
-            requestAnimationFrame(this._animate);
+            this._rafId = requestAnimationFrame(this._animate);
+        }
+    }
+
+    /**
+     * Cleanly tear down RAF loop, DOM/window listeners, ResizeObserver, and controls
+     * before recreating WumpusViz on map switch (prevents ghost rendering & stale hover/hints!).
+     */
+    dispose() {
+        this._disposed = true;
+        if (this._rafId !== null) {
+            cancelAnimationFrame(this._rafId);
+            this._rafId = null;
+        }
+        this._onOffscreenUpdate = null;
+        for (const fn of this._cleanupFns) {
+            try { fn(); } catch (_) {}
+        }
+        this._cleanupFns = [];
+        if (this.controls) {
+            this.controls.dispose();
+            this.controls = null;
+        }
+        if (this.renderer) {
+            this.renderer.dispose();
+            this.renderer = null;
         }
     }
 
@@ -287,9 +315,28 @@ export class WumpusViz {
             this._isDragging = false;
         };
 
-        dom.addEventListener('pointerdown', onPointerDown, { passive: true });
-        dom.addEventListener('pointermove', onPointerMove, { passive: true });
-        dom.addEventListener('pointerup', onPointerUp, { passive: true });
+        const addTracked = (target, type, handler, opts) => {
+            target.addEventListener(type, handler, opts);
+            this._cleanupFns.push(() => target.removeEventListener(type, handler, opts));
+        };
+
+        addTracked(dom, 'pointerdown', onPointerDown, { passive: true });
+        addTracked(dom, 'pointermove', onPointerMove, { passive: true });
+        addTracked(dom, 'pointerup', onPointerUp, { passive: true });
+
+        // Keyboard rotation in First-Person mode (Left/Right arrow keys and A/D)
+        addTracked(window, 'keydown', (e) => {
+            if (!this.isFirstPerson || !this.firstPerson) return;
+            const tag = document.activeElement ? document.activeElement.tagName : '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                e.preventDefault();
+                this.firstPerson.rotateYaw(-0.35);
+            } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                e.preventDefault();
+                this.firstPerson.rotateYaw(0.35);
+            }
+        });
 
         // Middle-mouse drag: locked strictly to rotating around the "Z" axis (outward normal)
         // at the origin of the player's current room. Left-click orbits cave center (0, 0, 0).
@@ -322,7 +369,7 @@ export class WumpusViz {
             this.cameraAnimation = null;
         };
 
-        dom.addEventListener('mousedown', (e) => {
+        addTracked(dom, 'mousedown', (e) => {
             if (e.button === 1) {
                 e.preventDefault();
                 isRolling = true;
@@ -332,21 +379,21 @@ export class WumpusViz {
             }
         });
 
-        window.addEventListener('mousemove', (e) => {
+        addTracked(window, 'mousemove', (e) => {
             if (!isRolling) return;
             const dx = e.clientX - prevMouseX;
             prevMouseX = e.clientX;
             applyPlayerZSpin(dx, 0.008);
         });
 
-        window.addEventListener('mouseup', (e) => {
+        addTracked(window, 'mouseup', (e) => {
             if (isRolling && e.button === 1) {
                 isRolling = false;
                 dom.style.cursor = 'default';
             }
         });
 
-        dom.addEventListener('touchstart', (e) => {
+        addTracked(dom, 'touchstart', (e) => {
             if (e.touches.length === 2) {
                 const dx = e.touches[1].clientX - e.touches[0].clientX;
                 const dy = e.touches[1].clientY - e.touches[0].clientY;
@@ -355,7 +402,7 @@ export class WumpusViz {
             }
         }, { passive: true });
 
-        dom.addEventListener('touchmove', (e) => {
+        addTracked(dom, 'touchmove', (e) => {
             if (e.touches.length === 2 && prevTouchAngle !== null) {
                 const dx = e.touches[1].clientX - e.touches[0].clientX;
                 const dy = e.touches[1].clientY - e.touches[0].clientY;
@@ -368,7 +415,7 @@ export class WumpusViz {
             }
         }, { passive: true });
 
-        dom.addEventListener('touchend', (e) => {
+        addTracked(dom, 'touchend', (e) => {
             if (e.touches.length < 2) {
                 prevTouchAngle = null;
             }
@@ -425,7 +472,8 @@ export class WumpusViz {
 
         const observer = new ResizeObserver(resize);
         observer.observe(this.canvas);
-        setTimeout(resize, 50);
+        this._cleanupFns.push(() => observer.disconnect());
+        setTimeout(() => { if (!this._disposed) resize(); }, 50);
     }
 
     _showWebGLFallback() {
@@ -457,6 +505,10 @@ export class WumpusViz {
      */
     updateState(gameStatus) {
         if (!this.isSupported) return;
+        if (gameStatus && gameStatus.status === 'PLAYING' &&
+            this.markers.activeEventAnimation && this.markers.activeEventAnimation.type !== 'bat_snatch') {
+            this.markers.resetEventTransforms();
+        }
         this.difficulty.apply(gameStatus, this.caveGraph, this.markers);
         this.firstPerson.updateState(gameStatus, this.mapData);
     }
@@ -647,9 +699,22 @@ export class WumpusViz {
         this.markers.animateArrowShoot(positions, onComplete);
     }
 
+    /**
+     * Play dramatic event animation in either First-Person or Normal 3D view.
+     * type: 'pit_fall' | 'bat_snatch' | 'wumpus_eat' | 'wumpus_killed'
+     */
+    playEventAnimation(type, opts = {}) {
+        if (!this.isSupported) return;
+        if (this.isFirstPerson && this.firstPerson) {
+            this.firstPerson.playEventAnimation(type, opts);
+        } else if (this.markers) {
+            this.markers.playEventAnimation(type, opts);
+        }
+    }
+
     _animate(time) {
-        if (!this.isSupported || !this.renderer) return;
-        requestAnimationFrame(this._animate);
+        if (this._disposed || !this.isSupported || !this.renderer) return;
+        this._rafId = requestAnimationFrame(this._animate);
 
         const delta = (time - this._lastTime) * 0.001;
         this._lastTime = time;
