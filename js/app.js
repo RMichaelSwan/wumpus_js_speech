@@ -78,6 +78,7 @@ class App {
             },
             onStartFromModal: (difficulty) => {
                 this._wasTutorialGame = false;
+                this._savePref('difficulty', difficulty);
                 this.viz.setDifficultyMode(difficulty);
                 this.hud.setDifficultyValue(difficulty);
                 this.startNewGame();
@@ -108,9 +109,12 @@ class App {
                 this.terminal.print(`Auto-listen mode: <b>${enabled ? 'ON' : 'OFF'}</b>`);
             },
             onDifficultyChange: (mode) => {
+                this._savePref('difficulty', mode);
                 this.viz.setDifficultyMode(mode);
                 this.viz.updateState(this.game.getStatus());
                 this._updateOrbitalHardShootChoices();
+                const startDiff = document.getElementById('startup-difficulty');
+                if (startDiff) startDiff.value = mode;
                 if (mode === 'hardest') {
                     this.terminal.clear();
                     this.terminal.print('Difficulty set to: <b>HARDEST (Classic)</b> — log clears every turn.');
@@ -121,6 +125,7 @@ class App {
                 }
             },
             onThemeChange: (theme) => {
+                this._savePref('theme', theme);
                 this.viz.setTheme(theme);
                 this.hud.setFirstPersonVisible(theme === 'cave');
                 this.viz.setFirstPersonShootPath(this.hud.currentMode, this.hud.shootTargets);
@@ -196,7 +201,43 @@ class App {
         this.stt.listMicrophones();
 
         this._setupMobileCloseButton();
+        this._restorePreferences();
         this._startInitialGame();
+    }
+
+    _savePref(key, value) {
+        try {
+            localStorage.setItem(`wumpus_pref_${key}`, value);
+        } catch (_) {
+            // Ignore storage errors in restricted/private contexts
+        }
+    }
+
+    _loadPref(key) {
+        try {
+            return localStorage.getItem(`wumpus_pref_${key}`);
+        } catch (_) {
+            return null;
+        }
+    }
+
+    _restorePreferences() {
+        const savedTheme = this._loadPref('theme');
+        const themeSel = document.getElementById('hud-theme');
+        if (savedTheme && themeSel && themeSel.querySelector(`option[value="${savedTheme}"]`)) {
+            themeSel.value = savedTheme;
+            this.viz.setTheme(savedTheme);
+            this.hud.setFirstPersonVisible(savedTheme === 'cave');
+        }
+
+        const savedDiff = this._loadPref('difficulty');
+        const diffSel = document.getElementById('hud-difficulty');
+        if (savedDiff && diffSel && diffSel.querySelector(`option[value="${savedDiff}"]`)) {
+            this.viz.setDifficultyMode(savedDiff);
+            this.hud.setDifficultyValue(savedDiff);
+            const startDiff = document.getElementById('startup-difficulty');
+            if (startDiff) startDiff.value = savedDiff;
+        }
     }
 
     _setupMobileCloseButton() {
