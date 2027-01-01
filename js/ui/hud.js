@@ -139,6 +139,7 @@ export class HUD {
             <div class="hud-shoot-bar" id="hud-shoot-bar" style="display:none;">
                 <span class="shoot-label">Aim Arrow (up to 5 rooms):</span>
                 <span class="shoot-path-list" id="shoot-path-list">None</span>
+                <div class="hud-hard-shoot-choices" id="hud-hard-shoot-choices" style="display:none;"></div>
                 <button class="btn btn-fire" id="btn-fire-arrow" disabled>Fire! 🏹</button>
                 <button class="btn btn-clear" id="btn-clear-path">Clear</button>
             </div>
@@ -417,6 +418,28 @@ export class HUD {
     setDifficultyValue(mode) {
         const diffSel = this.container.querySelector('#hud-difficulty');
         if (diffSel) diffSel.value = mode;
+    }
+
+    setHardShootChoices(roomIds, onPickRoom) {
+        const wrap = this.container.querySelector('#hud-hard-shoot-choices');
+        if (!wrap) return;
+        if (!roomIds || roomIds.length === 0) {
+            wrap.style.display = 'none';
+            wrap.innerHTML = '';
+            return;
+        }
+        wrap.style.display = 'inline-flex';
+        wrap.innerHTML = '<span class="hard-choice-label">Next guess:</span>';
+        for (const id of roomIds) {
+            const btn = document.createElement('button');
+            btn.className = 'btn btn-hard-choice';
+            btn.textContent = String(id);
+            btn.title = `Aim next step at Room ${id}`;
+            btn.addEventListener('click', () => {
+                if (onPickRoom) onPickRoom(id);
+            });
+            wrap.appendChild(btn);
+        }
     }
 
     setFirstPersonVisible(visible) {

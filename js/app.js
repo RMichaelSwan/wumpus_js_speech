@@ -54,6 +54,7 @@ class App {
                     return;
                 }
                 this.viz.setFirstPersonShootPath(mode, this.hud ? this.hud.shootTargets : []);
+                this._updateOrbitalHardShootChoices();
                 if (mode === 'move') {
                     this.context.waitingFor = 'move_room';
                     this.terminal.print('Select a connected room to move to (by clicking 3D node, typing number, or voice).');
@@ -65,6 +66,7 @@ class App {
             },
             onShootPathChanged: (targets) => {
                 this.viz.setFirstPersonShootPath(this.hud.currentMode, targets);
+                this._updateOrbitalHardShootChoices();
             },
             onFirstPersonRotate: (deltaRad) => {
                 this.viz.rotateFirstPerson(deltaRad);
@@ -108,6 +110,7 @@ class App {
             onDifficultyChange: (mode) => {
                 this.viz.setDifficultyMode(mode);
                 this.viz.updateState(this.game.getStatus());
+                this._updateOrbitalHardShootChoices();
                 if (mode === 'hardest') {
                     this.terminal.clear();
                     this.terminal.print('Difficulty set to: <b>HARDEST (Classic)</b> — log clears every turn.');
@@ -120,6 +123,7 @@ class App {
                 this.viz.setTheme(theme);
                 this.hud.setFirstPersonVisible(theme === 'cave');
                 this.viz.setFirstPersonShootPath(this.hud.currentMode, this.hud.shootTargets);
+                this._updateOrbitalHardShootChoices();
                 this.viz.updateState(this.game.getStatus());
                 if (theme === 'cave' && this.viz.firstPerson) {
                     this.hud.updateFirstPersonOffscreen(
@@ -351,6 +355,46 @@ class App {
         this.viz.setNodeScale(prevNodeScale);
         this.hud.setFirstPersonVisible(prevTheme === 'cave');
         this.startNewGame();
+    }
+
+    /**
+     * In Orbital Hardest mode, non-adjacent rooms are hidden by fog of war.
+     * Show 3 numbered multiple-choice guess buttons in the shoot bar for steps 2-5
+     * (mixing real passages with decoys so mistakes are possible, just like First-Person & text mode).
+     */
+    _updateOrbitalHardShootChoices() {
+        if (!this.hud || !this.viz || !this.game) return;
+        const isHard = this.viz.difficulty && this.viz.difficulty.getMode() === 'hardest';
+        const targets = this.hud.shootTargets || [];
+        if (!isHard || this.viz.isFirstPerson || this.hud.currentMode !== 'shoot' || targets.length < 1 || targets.length >= 5) {
+            this.hud.setHardShootChoices([]);
+            return;
+        }
+
+        const rooms = MAP_DATA[this.currentMapName].rooms;
+        const lastRoom = targets[targets.length - 1];
+        const prevRoom = targets.length >= 2 ? targets[targets.length - 2] : this.game.hunter;
+        const roomData = rooms[lastRoom];
+        if (!roomData) {
+            this.hud.setHardShootChoices([]);
+            return;
+        }
+
+        const realPassages = [...new Set([...roomData.outs, ...roomData.ins])].filter(r => r !== prevRoom);
+        const chosen = [];
+        if (realPassages.length > 0) chosen.push(realPassages[0]);
+        if (realPassages.length > 1) chosen.push(realPassages[1]);
+
+        let seedVal = (lastRoom * 7 + targets.length * 13) % 20 + 1;
+        while (chosen.length < 3) {
+            if (seedVal !== lastRoom && seedVal !== prevRoom && !chosen.includes(seedVal)) {
+                chosen.push(seedVal);
+            }
+            seedVal = (seedVal % 20) + 1;
+        }
+        chosen.sort((a, b) => ((a * 17 + lastRoom) % 23) - ((b * 17 + lastRoom) % 23));
+
+        this.hud.setHardShootChoices(chosen, (roomId) => this.handleNodeSelected(roomId));
     }
 
     syncState() {

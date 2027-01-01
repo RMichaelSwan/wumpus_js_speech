@@ -781,6 +781,7 @@ export class FirstPersonCave {
                     g.add(claw);
                 }
             }
+            g.userData.isWumpusEntity = true;
         } else if (type === 'pit') {
             // Obvious glowing swirling black-hole vortex with rushing wind particles
             const hole = new THREE.Mesh(
@@ -1325,6 +1326,15 @@ export class FirstPersonCave {
         if (!this.active) return;
         this._clearEventAnim();
         this.bowGroup.visible = false;
+
+        // Hide any Cheat-Mode doorway/chamber Wumpus meshes during Wumpus event animations so only ONE Wumpus appears!
+        if (type === 'wumpus_killed' || type === 'wumpus_eat') {
+            this.dynamicGroup.traverse(obj => {
+                if (obj.userData && obj.userData.isWumpusEntity) {
+                    obj.visible = false;
+                }
+            });
+        }
 
         const floorY = this._floorHeightFn(0, 0);
 
