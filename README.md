@@ -1,98 +1,57 @@
 # Hunt the Wumpus — 3D & Speech Edition
 
-A modern, fully responsive, static HTML/JavaScript implementation of the classic game **Hunt the Wumpus**, featuring:
-- **Three.js 0.187.0** interactive 3D cave visualizer (starting with the classic regular dodecahedron map).
-- **Camera Auto-Zoom on Move**: Automatically focuses and zooms in on the player's new room when moving (with a dedicated HUD toggle to enable/disable, default **ON**).
-- **Map Visual Themes**: Choose from multiple solid and translucent styles via the HUD theme selector:
-  - **Classic Green (Solid)**: Authentic retro green faceted dodecahedron with white specular highlights.
-  - **Obsidian Basalt (Solid)**: Dark volcanic stone facets with neon cyber accents.
-  - **Cavern Rock (Solid)**: Warm earthen subterranean rock with torchlit mood.
-  - **Neon Crystal (Translucent)**: Holographic crystal facets with glowing struts.
-  - **Deep Space (Open)**: Floating nodes and tunnels against a deep cosmic void.
-- **Menacing Beast Redesign for the Wumpus**: A terrifying cave predator with a heavy hunched muscular frame, spined dorsal crest, curved obsidian demon horns, 4 piercing fiery glowing eyes, reaching clawed hands, and an aggressive gaping jaw filled with sharp sabre fangs and lower tusks.
-- **Synchronized Multimodal Controls**: Type classic commands, click/touch 3D nodes directly, or speak commands via voice.
-- **Three Fog-of-War Difficulty Tiers**:
-  - **Hardest (Classic)**: Strict fog of war — only your current room and immediately connected neighbors are visible. All hazards remain hidden until triggered.
-  - **Normal (Standard)**: Explored rooms remain visible with persistent sensory clue badges (`💨 Draft`, `🦇 Bats`, `🦨 Wumpus smell`), allowing tactical deduction.
-  - **Tutorial (Easy / God Mode)**: Full map visibility with live Wumpus and hazard markers at all times.
-- **Speech-to-Text (STT)**:
-  - Instant **Web Speech API** fallback (zero download).
-  - Background **Transformers.js (OpenAI Whisper-tiny.en ~39MB)** Web Worker for **100% offline in-browser recognition**.
-- **Mobile-First UX**:
-  - Touchscreen controls (single-finger orbit, two-finger zoom, tap to move/shoot).
-  - 1-tap view switcher between full-screen 3D GUI and the retro text console.
-- **Multi-Map Support**:
-  - Standard (Dodecahedron)
-  - Waterslide
-  - Möbius Strip
-  - Risk
+A responsive, zero-build, static HTML/JavaScript edition of the classic **Hunt the Wumpus**, combining nostalgic 3D & 8-bit arcade style with multimodal voice, touch, mouse, and terminal controls:
+
+- **Three.js 0.187.0** interactive 3D cave visualizer across 4 classic maps (**Dodecahedron**, **Waterslide**, **Möbius**, and **Risk**).
+- **8 Visual Themes** (persisted across sessions via `localStorage`):
+  - **Desert** *(Default)*: Warm sandstone cavern facets.
+  - **Christmas**: Festive green & crimson with falling snow particles.
+  - **Forest**: Deep pine woodland with bark-brown nodes and mossy paths.
+  - **Lava World**: Charred volcanic basalt with glowing molten magma tunnels.
+  - **Obsidian Basalt**: Dark volcanic stone facets.
+  - **Cave** *(Secret First-Person Mode!)*: Switches into a torchlit subterranean first-person cavern with a right-hand wooden bow viewmodel, map-shaped chamber floors/ceilings, stone archways at true 3D cardinal directions and uphill/downhill slopes, off-screen room badges, and a 3rd-person curved arrow-chase camera.
+  - **Neon Crystal (Translucent)**: Holographic crystal facets.
+  - **Deep Space (Open)**: Floating nodes and tunnels in an open cosmic void.
+- **Guided Interactive Tutorial & Startup Modal**:
+  - Choose **New Game** (with difficulty selector) or **Play Tutorial** right on launch (or click **🎓 Tutorial** anytime from the HUD).
+  - Deterministic 9-step visual walkthrough in **Cheat Mode** covering movement, Super Bats, Bottomless Pits, Wumpus waking on a missed shot, self-shot warning, and a crooked-arrow victory.
+- **Three Difficulty Tiers**:
+  - **Normal**: Explored rooms stay visible with persistent sensory clue dots (`💨 Draft`, `🦇 Bats`, `🦨 Wumpus smell`).
+  - **Hardest (Classic)**: Strict fog of war (only current room and immediate neighbors visible; terminal clears each turn; 3-option room guesses when aiming crooked arrows beyond sight).
+  - **Cheat Mode**: Full map and all hazards revealed at all times.
+- **Retro 8-Bit Audio & Character Animations**:
+  - Web Audio 8-bit synthesizer (`sfx.js`) + offline pregenerated 8-bit character voice clips (`assets/audio/*.wav`) with High / Med / Low / Mute volume control.
+  - Dramatic 3D animations in both Orbital and First-Person views: exact-bat pickup & return flight, 4x slow-motion Bottomless Pit spiral with Doppler scream, Wumpus jump-smash, arrow-to-the-knee self-shot collapse, and Wumpus defeat exploding into colorful 3D fireworks.
+- **Full-Reveal Game Replay**:
+  - Replay any finished game from its starting seed with all hazards revealed, camera arrow tracking, and red-highlighted deflected arrow rooms in the log.
+- **Dual Speech-to-Text (STT)**:
+  - **Web Speech API** (instant default) + **Local Whisper-tiny (~39MB Web Worker)** for offline speech recognition, permissive natural-language & homophone parsing, microphone selector, VAD auto-finish, and continuous **Auto-Listen** mode.
 
 ---
 
 ## Quick Start
 
-Because modern browsers require HTTP/HTTPS to load ES modules, import maps, and Web Workers, serve the directory with any static HTTP server:
+Serve the directory with any static HTTP server:
 
 ```bash
 cd wumpus_js_speech
 python3 -m http.server 8000
 ```
 
-Open your browser to:
-```
-http://localhost:8000
-```
+Then open `http://localhost:8000`.
 
 ---
 
-## How to Play
+## Running Tests
 
-### 1. Moving
-- **Text**: Type `m <room>` or `move to <room>` (e.g. `move 14`).
-- **GUI**: Tap on any glowing connected room node.
-- **Speech**: Press the **🎙️ Speak** button and say: *"Move to room fourteen"* or *"Go to fourteen"*.
+The test suite uses Node's built-in `node:test` runner (zero npm install required) plus an end-to-end headless Firefox (`geckodriver`) browser suite:
 
-### 2. Shooting
-- **Text**: Type `s <r1, r2, ...>` (e.g. `shoot 15, 6, 16`).
-- **GUI**: Switch to **Shoot** mode on the HUD, tap 1 to 5 connected room nodes to build the arrow path, and click **Fire! 🏹**.
-- **Speech**: Say: *"Shoot fifteen, six, sixteen"* or *"Fire into five"*.
+```bash
+# Fast unit, parser, map topology, static asset, and headless Three.js 3D scene tests
+npm test
 
-### 3. Rules & Hazards
-- **Pits**: 2 rooms contain bottomless pits. If you enter, you fall in and lose.
-- **Super Bats**: 2 rooms contain super bats. If you enter, a bat snatches you and drops you into a random room across the cave (which might have pits or the Wumpus!).
-- **The Wumpus**: Asleep until you enter his room or shoot an arrow. If awakened, he has a 75% chance to move to an adjacent room and a 25% chance to stay still. If he enters your room, you lose!
-- **Crooked Arrows**: You start with 5 crooked arrows. An arrow travels 1 to 5 rooms. Arrows cannot immediately double back (`r[i] == r[i+2]`). If an arrow enters the Wumpus's room, you win!
-- **Score**: Winning earns `100 - moves`. Shooting does not consume move stamina.
-
----
-
-## Project Structure
-
+# End-to-end headless Firefox browser tests (tutorial, FP mode, Hard Mode shooting, replay, persistence)
+npm run test:e2e
 ```
-wumpus_js_speech/
-├── index.html               # Main application entry point & responsive layout
-├── css/
-│   └── style.css            # Responsive styles (desktop split & mobile GUI)
-├── js/
-│   ├── app.js               # Application coordinator (wires engine, viz, UI, STT)
-│   ├── engine/
-│   │   ├── game.js          # Core ruleset, hazard resolutions, and scoring
-│   │   └── map_data.js      # Map definitions (standard, waterslide, mobius, risk)
-│   ├── viz/
-│   │   ├── scene.js         # Three.js 0.187.0 scene, lights, controls, raycaster
-│   │   ├── dodecahedron.js  # Node spheres, tunnel struts, billboard sprites
-│   │   ├── markers.js       # 3D Player, Wumpus, Bats, Pits, and arrow animations
-│   │   └── difficulty.js    # Fog of war & difficulty tiers
-│   ├── speech/
-│   │   ├── stt_controller.js# Dual Web Speech & Whisper Web Worker manager
-│   │   ├── parser.js        # Natural command parser ("move 14", "shoot 15 6")
-│   │   └── whisper_worker.js# Background worker running Transformers.js Whisper
-│   └── ui/
-│       ├── terminal.js      # Classic retro text console
-│       └── hud.js           # Floating HUD overlay & mobile touch controls
-├── vendor/
-│   ├── three/               # Three.js 0.187.0 (three.module.js, OrbitControls.js)
-│   └── transformers/        # Transformers.js 2.17.2 bundle
-├── PLAN.md                  # Detailed engineering architecture
-└── README.md                # Documentation and guide
-```
+
+GitHub Actions CI (`.github/workflows/ci.yml`) runs both suites automatically on every push and pull request.

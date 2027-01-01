@@ -19,6 +19,7 @@ class App {
         // Replay state
         this.isReplaying = false;
         this._replayTimer = null;
+        this._audioTimers = [];
         this.lastGameRecord = null;
         this._savedDifficultyBeforeReplay = null;
 
@@ -72,6 +73,9 @@ class App {
             onFirstPersonRotate: (deltaRad) => {
                 this.viz.rotateFirstPerson(deltaRad);
             },
+            onFirstPersonSnap: (dir) => {
+                this.viz.snapFirstPersonOption(dir);
+            },
             onShootFired: (targets) => {
                 if (this.tutorial && !this.tutorial.allowFire()) return;
                 this.executeShoot(targets);
@@ -85,6 +89,7 @@ class App {
                 this.startNewGame();
             },
             onStartTutorial: () => {
+                this._clearPendingAudio();
                 if (this.tutorial) this.tutorial.start();
             },
             onExitTutorial: () => {
@@ -158,6 +163,7 @@ class App {
                 this.toggleMobileView();
             },
             onVolumeChange: (level) => {
+                this._savePref('volume', level);
                 this.sfx.setVolumeLevel(level);
             },
             onReplay: () => {
@@ -245,6 +251,30 @@ class App {
             const startDiff = document.getElementById('startup-difficulty');
             if (startDiff) startDiff.value = savedDiff;
         }
+
+        const savedVol = this._loadPref('volume');
+        const volSel = document.getElementById('hud-volume');
+        if (savedVol && volSel && volSel.querySelector(`option[value="${savedVol}"]`)) {
+            this.sfx.setVolumeLevel(savedVol);
+            this.hud.setVolumeValue(savedVol);
+        }
+    }
+
+    _scheduleAudio(fn, delayMs) {
+        const id = setTimeout(() => {
+            const idx = this._audioTimers.indexOf(id);
+            if (idx !== -1) this._audioTimers.splice(idx, 1);
+            fn();
+        }, delayMs);
+        this._audioTimers.push(id);
+        return id;
+    }
+
+    _clearPendingAudio() {
+        for (const id of this._audioTimers) {
+            clearTimeout(id);
+        }
+        this._audioTimers = [];
     }
 
     _setupMobileCloseButton() {
@@ -272,6 +302,7 @@ class App {
     }
 
     startNewGame(seed = undefined) {
+        this._clearPendingAudio();
         if (this.tutorial && this.tutorial.active) {
             this.tutorial.stop();
         }
@@ -314,6 +345,7 @@ class App {
 
     startReplay() {
         if (!this.lastGameRecord || this.isReplaying) return;
+        this._clearPendingAudio();
         const rec = this.lastGameRecord;
         this.isReplaying = true;
         this._savedDifficultyBeforeReplay = this.viz.difficulty.getMode();
@@ -364,6 +396,7 @@ class App {
     stopReplay(showSummary = true) {
         clearTimeout(this._replayTimer);
         this._replayTimer = null;
+        this._clearPendingAudio();
         if (!this.isReplaying) return;
         this.isReplaying = false;
         if (showSummary && this.lastGameRecord) {
@@ -456,6 +489,7 @@ class App {
     handleNodeSelected(roomId, meta = {}) {
         if (this.isReplaying) return;
         if (meta && meta.viewOnly) {
+            this.sfx.playBonk();
             this.terminal.print(`Room ${roomId} is view-only from here (you can shoot through it, but cannot move there).`);
             return;
         }
@@ -531,18 +565,18 @@ class App {
         const skipVoice = this.isReplaying;
         let delay = startDelayMs;
         if (status.nearPit) {
-            setTimeout(() => this.sfx.playSenseDraft(), delay);
-            if (!skipVoice) setTimeout(() => this.sfx.playWarningClip('draft'), delay + 900);
+            this._scheduleAudio(() => this.sfx.playSenseDraft(), delay);
+            if (!skipVoice) this._scheduleAudio(() => this.sfx.playWarningClip('draft'), delay + 900);
             delay += skipVoice ? 750 : 2100;
         }
         if (status.nearBats) {
-            setTimeout(() => this.sfx.playSenseBats(), delay);
-            if (!skipVoice) setTimeout(() => this.sfx.playWarningClip('bats'), delay + 420);
+            this._scheduleAudio(() => this.sfx.playSenseBats(), delay);
+            if (!skipVoice) this._scheduleAudio(() => this.sfx.playWarningClip('bats'), delay + 420);
             delay += skipVoice ? 650 : 1500;
         }
         if (status.nearWumpus) {
-            setTimeout(() => this.sfx.playSenseWumpus(), delay);
-            if (!skipVoice) setTimeout(() => this.sfx.playWarningClip('wumpus'), delay + 520);
+            this._scheduleAudio(() => this.sfx.playSenseWumpus(), delay);
+            if (!skipVoice) this._scheduleAudio(() => this.sfx.playWarningClip('wumpus'), delay + 520);
         }
     }
 
@@ -556,9 +590,12 @@ class App {
         const res = this.game.move(targetRoom);
 
         if (res.result === ActionResult.NOT_AN_EXIT) {
+            this.sfx.playBonk();
             this.terminal.print("BONK! That's not a possible move.");
             return;
         }
+
+        this._clearPendingAudio();
 
         // Play footsteps immediately as player begins moving
         this.sfx.playMove();
@@ -568,6 +605,8 @@ class App {
                 this.sfx.playWumpusEat();
             } else if (res.result === ActionResult.FELL_IN_PIT) {
                 this.sfx.playPit();
+            } else if (res.result === ActionResult.EXHAUSTED) {
+                this.sfx.playSadGameOver();
             } else if (res.result === ActionResult.MOVE_SUCCESSFUL) {
                 this._playSenseEffects(this.game.getStatus(), 180);
             }
@@ -664,9 +703,12 @@ class App {
         const res = this.game.shoot(roomList);
 
         if (res.result === ActionResult.TOO_CROOKED) {
+            this.sfx.playBonk();
             this.terminal.print("Arrows aren't that crooked - try another room.");
             return;
         }
+
+        this._clearPendingAudio();
 
         // Print shoot path cleanly before outcome text (with red-highlighted deflected rooms in Replay / Cheat Mode / Game Over)
         const aimedRooms = roomList.map(Number).filter(r => !isNaN(r) && r > 0);
@@ -696,22 +738,24 @@ class App {
             this.viz.updateState(this.game.getStatus());
             if (res.result === ActionResult.WUMPUS_KILLED) {
                 this.viz.playEventAnimation('wumpus_killed');
-                // Sync death roar with arrow impact (~420ms) and fanfare with fireworks burst (~1550ms)
-                setTimeout(() => this.sfx.playWumpusKilled(), this.viz.isFirstPerson ? 420 : 120);
-                setTimeout(() => this.sfx.playVictoryFanfare(), this.viz.isFirstPerson ? 1550 : 1350);
+                // Sync death roar with arrow impact, fireworks crackle + fanfare with fireworks burst!
+                this._scheduleAudio(() => this.sfx.playWumpusKilled(), this.viz.isFirstPerson ? 420 : 120);
+                this._scheduleAudio(() => this.sfx.playFireworksBurst(), this.viz.isFirstPerson ? 1480 : 1300);
+                this._scheduleAudio(() => this.sfx.playVictoryFanfare(), this.viz.isFirstPerson ? 1620 : 1420);
                 if (!options.fromReplay) {
-                    setTimeout(() => this.sfx.playWarningClip('woohoo'), this.viz.isFirstPerson ? 2850 : 2650);
+                    this._scheduleAudio(() => this.sfx.playWarningClip('woohoo'), this.viz.isFirstPerson ? 2950 : 2750);
                 }
             } else if (res.result === ActionResult.SHOT_SELF) {
                 this.viz.playEventAnimation('shot_self');
-                // Sync thud/groan right when the arrow hits the player's knee (~520ms in FP, ~480ms in orbital)
-                setTimeout(() => this.sfx.playShotSelf(), 480);
+                this._scheduleAudio(() => this.sfx.playShotSelf(), 480);
                 if (!options.fromReplay) {
-                    setTimeout(() => this.sfx.playWarningClip('shouldHaveKnown'), 1650);
+                    this._scheduleAudio(() => this.sfx.playWarningClip('shouldHaveKnown'), 1650);
                 }
             } else if (res.result === ActionResult.KILLED_BY_GROGGY_WUMPUS) {
                 this.viz.playEventAnimation('wumpus_eat');
                 this.sfx.playWumpusEat();
+            } else if (res.result === ActionResult.OUT_OF_ARROWS) {
+                this.sfx.playSadGameOver();
             } else if (res.result === ActionResult.WUMPUS_MISSED) {
                 this._playSenseEffects(this.game.getStatus(), 220);
             }

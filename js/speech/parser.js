@@ -67,7 +67,7 @@ export class CommandParser {
         const hasMoveIntent = /\b(move|moving|go|going|walk|walking|head|travel|step|enter|visit|goto)\b/.test(cleaned);
         const hasShootIntent = /\b(shoot|shooting|fire|firing|aim|aiming|arrow|arrows|launch|hit|attack|kill)\b/.test(cleaned);
 
-        const extractedNumbers = CommandParser.extractNumbers(cleaned);
+        const extractedNumbers = CommandParser.extractNumbers(rawInput);
 
         // Move phrase (e.g. "move to six", "go over to room 10", "move tan", "move to" -> 2)
         if (hasMoveIntent && !hasShootIntent) {
@@ -113,42 +113,50 @@ export class CommandParser {
     }
 
     /**
-     * Extract integer room values (1..20) from digits, spoken words, or digit pairs like "one zero" -> 10
+     * Extract integer room values (1..20) from digits, spoken words, or spoken digit pairs like "one zero" -> 10.
+     * Preserves commas/semicolons/"then" as hard separators and keeps typed digits ("1 2 3") distinct
+     * so "shoot 1, 2" or "shoot 1 2 3" parses to [1, 2] / [1, 2, 3] instead of [12]!
      */
     static extractNumbers(text) {
-        const sanitized = text
+        // Split into segments across explicit separators (commas, semicolons, arrows, "then", "and")
+        const segments = String(text || '')
             .toLowerCase()
-            .replace(/[^a-z0-9\s]/g, ' ')
-            // Remove common prepositions and filler words so "move to six" / "shoot at ten" / "go for 5" work cleanly
-            .replace(/\b(to|into|toward|towards|over|for|at|from|in|on|of|by|room|rooms|number|num|the|a|an|and|then|please|let|s|we|can|you|i|want|would|like|just|now|okay|ok|um|uh)\b/g, ' ');
-        const tokens = sanitized.split(/\s+/).filter(Boolean);
+            .replace(/\b(then|and)\b/g, ',')
+            .split(/[,;/➔→-]+/);
 
-        // First convert each token to a raw numeric value (0..20) if recognized
-        const rawNums = [];
-        for (const token of tokens) {
-            if (/^\d+$/.test(token)) {
-                rawNums.push(parseInt(token, 10));
-            } else if (NUMBER_WORDS[token] !== undefined) {
-                rawNums.push(NUMBER_WORDS[token]);
-            }
-        }
-
-        // Combine spoken two-digit pairs like "one zero" -> 10, "one six" -> 16, "two zero" -> 20
-        // Only when the first digit is 1 or 2 and combined value is in [10, 20]
         const numbers = [];
-        for (let i = 0; i < rawNums.length; i++) {
-            const cur = rawNums[i];
-            const next = i + 1 < rawNums.length ? rawNums[i + 1] : null;
-            if ((cur === 1 || cur === 2) && next !== null && next >= 0 && next <= 9) {
-                const combined = cur * 10 + next;
-                if (combined >= 10 && combined <= 20) {
-                    numbers.push(combined);
-                    i++;
-                    continue;
+        for (const seg of segments) {
+            const sanitized = seg
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/\b(to|into|toward|towards|over|for|at|from|in|on|of|by|room|rooms|number|num|the|a|an|please|let|s|we|can|you|i|want|would|like|just|now|okay|ok|um|uh)\b/g, ' ');
+            const tokens = sanitized.split(/\s+/).filter(Boolean);
+
+            const rawTokens = [];
+            for (const token of tokens) {
+                if (/^\d+$/.test(token)) {
+                    rawTokens.push({ val: parseInt(token, 10), isWord: false });
+                } else if (NUMBER_WORDS[token] !== undefined) {
+                    rawTokens.push({ val: NUMBER_WORDS[token], isWord: true });
                 }
             }
-            if (cur >= 1 && cur <= 20) {
-                numbers.push(cur);
+
+            // Combine spoken word pairs like "one zero" -> 10, "one six" -> 16, "two zero" -> 20
+            // (also combines "1 0" when next === 0 since room 0 doesn't exist)
+            for (let i = 0; i < rawTokens.length; i++) {
+                const cur = rawTokens[i];
+                const next = i + 1 < rawTokens.length ? rawTokens[i + 1] : null;
+                const canCombine = next !== null && (cur.isWord || next.isWord || next.val === 0);
+                if (canCombine && (cur.val === 1 || cur.val === 2) && next.val >= 0 && next.val <= 9) {
+                    const combined = cur.val * 10 + next.val;
+                    if (combined >= 10 && combined <= 20) {
+                        numbers.push(combined);
+                        i++;
+                        continue;
+                    }
+                }
+                if (cur.val >= 1 && cur.val <= 20) {
+                    numbers.push(cur.val);
+                }
             }
         }
 

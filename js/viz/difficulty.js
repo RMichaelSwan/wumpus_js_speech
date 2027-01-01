@@ -164,7 +164,7 @@ export class DifficultyManager {
         }
 
         // 4. Update Tunnels (theme-aware colors)
-        const theme = THEMES[caveGraph.currentThemeKey] || THEMES.christmas;
+        const theme = THEMES[caveGraph.currentThemeKey] || THEMES.desert;
         const activeColor = theme.activeTunnelColor !== undefined ? theme.activeTunnelColor : 0x00f0ff;
         const activeEmissive = theme.activeTunnelEmissive !== undefined ? theme.activeTunnelEmissive : 0x003344;
         const baseColor = theme.tunnelColor;

@@ -1,0 +1,11 @@
+{
+  "name": "wumpus-js-speech",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hunt the Wumpus — 3D, First-Person & Offline Speech Edition (static HTML/JS)",
+  "type": "module",
+  "scripts": {
+    "test": "node --import ./tests/register_three_loader.mjs --test tests/*.test.mjs",
+    "test:e2e": "python3 tests/e2e_browser.py"
+  }
+}

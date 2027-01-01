@@ -512,6 +512,7 @@ export class WumpusViz {
         }
         this.difficulty.apply(gameStatus, this.caveGraph, this.markers);
         this.firstPerson.updateState(gameStatus, this.mapData);
+        this._lastOffscreenSig = '';
     }
 
     setDifficultyMode(mode) {
@@ -533,6 +534,7 @@ export class WumpusViz {
 
         this.caveGraph.setTheme(themeKey, this.scene, this.ambientLight);
         this.isFirstPerson = enteringFP;
+        this._lastOffscreenSig = '';
 
         if (enteringFP) {
             if (!wasFP) {
@@ -583,6 +585,12 @@ export class WumpusViz {
     rotateFirstPerson(deltaRadians) {
         if (this.isFirstPerson && this.firstPerson) {
             this.firstPerson.rotateYaw(deltaRadians);
+        }
+    }
+
+    snapFirstPersonOption(direction) {
+        if (this.isFirstPerson && this.firstPerson) {
+            this.firstPerson.snapToAdjacentOption(direction);
         }
     }
 

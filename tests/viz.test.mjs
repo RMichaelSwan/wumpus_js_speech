@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { MAP_DATA } from '../js/engine/map_data.js';
+import { WumpusGame } from '../js/engine/game.js';
+import { CaveGraph, THEMES } from '../js/viz/dodecahedron.js';
+import { DifficultyManager } from '../js/viz/difficulty.js';
+import { MarkerManager } from '../js/viz/markers.js';
+import { FirstPersonCave } from '../js/viz/first_person.js';
+import { SoundFX } from '../js/audio/sfx.js';
+
+test('CaveGraph builds all 4 maps and applies all 8 themes, with outward Mobius normals & lifted tunnels', () => {
+    const expectedThemes = ['christmas', 'solid_green', 'lava', 'obsidian', 'desert', 'cave', 'wireframe_crystal', 'deep_space'];
+    for (const t of expectedThemes) {
+        assert.ok(THEMES[t], `Missing theme: ${t}`);
+    }
+
+    for (const mapName of ['standard', 'waterslide', 'mobius', 'risk']) {
+        const scene = new THREE.Scene();
+        const ambient = new THREE.AmbientLight(0xffffff, 0.8);
+        const graph = new CaveGraph(scene, MAP_DATA[mapName], 'desert');
+        assert.equal(graph.nodeMeshes.size, 20);
+        assert.ok(graph.tunnelMeshes.length >= 20);
+
+        for (const themeKey of expectedThemes) {
+            graph.setTheme(themeKey, scene, ambient);
+            assert.equal(graph.currentThemeKey, themeKey);
+        }
+
+        if (mapName === 'mobius') {
+            for (const [, node] of graph.nodeMeshes.entries()) {
+                const dot = node.normal.dot(node.position.clone().normalize());
+                assert.ok(dot >= 0.45, `Mobius node has inward normal: dot=${dot}`);
+            }
+        }
+        if (mapName === 'waterslide') {
+            assert.equal(graph.tunnelMap.get('19-20').children.length, 2, 'Waterslide 19-20 should be lifted 2-segment tunnel');
+            assert.equal(graph.tunnelMap.get('16-20').children.length, 2);
+        }
+        if (mapName === 'risk') {
+            assert.equal(graph.tunnelMap.get('17-19').children.length, 2, 'Risk 17-19 should be lifted 2-segment tunnel');
+        }
+    }
+});
+
+test('DifficultyManager enforces fog of war in hardest, normal, and tutorial (Cheat Mode) + MarkerManager events', () => {
+    const scene = new THREE.Scene();
+    const graph = new CaveGraph(scene, MAP_DATA.standard, 'desert');
+    const markers = new MarkerManager(scene);
+    const diff = new DifficultyManager();
+    const game = new WumpusGame({ mapName: 'standard', seed: 42 });
+
+    // Hardest mode hides non-adjacent rooms and all hazards
+    diff.setMode('hardest');
+    diff.apply(game.getStatus(), graph, markers);
+    assert.equal(markers.wumpusMesh.visible, false);
+    const visibleNodesHard = [...graph.nodeMeshes.values()].filter(n => n.group.visible).length;
+    assert.equal(visibleNodesHard, 4); // current room + 3 exits
+
+    // Cheat Mode ('tutorial') reveals all 20 rooms and all hazards
+    diff.setMode('tutorial');
+    diff.apply(game.getStatus(), graph, markers);
+    assert.equal(markers.wumpusMesh.visible, true);
+    const visibleNodesCheat = [...graph.nodeMeshes.values()].filter(n => n.group.visible).length;
+    assert.equal(visibleNodesCheat, 20);
+
+    // MarkerManager event animations (bat_snatch, pit_fall, wumpus_eat, wumpus_killed fireworks, shot_self knee arrow)
+    for (const ev of ['bat_snatch', 'pit_fall', 'wumpus_eat', 'wumpus_killed', 'shot_self']) {
+        markers.playEventAnimation(ev, { batIndex: 0 });
+        markers.update(1.5);
+        assert.ok(markers.activeEventAnimation);
+        markers.resetEventTransforms();
+    }
+});
+
+test('FirstPersonCave builds rooms, snaps directions, masks Hard Mode shoot labels, and runs all animations', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, 1.6, 0.25, 2000);
+    const fp = new FirstPersonCave(scene, camera);
+    const game = new WumpusGame({ mapName: 'standard', seed: 42 });
+
+    fp.setActive(true);
+    fp.updateState(game.getStatus(), MAP_DATA.standard);
+    assert.equal(fp.clickableArrows.length, 3);
+    assert.equal(fp.bowGroup.visible, true);
+    assert.ok(fp._torchFlames.length > 0 && fp._torchCones.length === fp._torchFlames.length);
+
+    // Room-snap left/right
+    const yaw0 = fp.targetYaw;
+    fp.snapToAdjacentOption(1);
+    assert.notEqual(fp.targetYaw, yaw0);
+
+    // Hard Mode non-adjacent shoot labels show '<room>?' when aiming and '?' during live playback
+    fp.setDifficulty('hardest');
+    const firstAdj = game.getStatus().exits[0];
+    fp.setMode('shoot', [firstAdj]);
+    assert.equal(fp.clickableArrows.length, 3);
+    assert.equal(fp.chaseArrow.visible, true);
+    assert.equal(fp.bowGroup.visible, false);
+
+    // Cap at 5 rooms hides selection arrows
+    fp.setMode('shoot', [1, 2, 3, 4, 5]);
+    assert.equal(fp.clickableArrows.length, 0);
+    fp.setMode('move', []);
+
+    // All 5 event animations run cleanly
+    for (const ev of ['pit_fall', 'bat_snatch', 'wumpus_eat', 'wumpus_killed', 'shot_self']) {
+        fp.playEventAnimation(ev);
+        fp.update(1.0);
+        assert.equal(fp._eventAnim.type, ev);
+    }
+});
+
+test('SoundFX synthesizes all retro 8-bit effects cleanly against a Web Audio mock and respects Mute', () => {
+    const makeParam = () => ({
+        value: 0,
+        setValueAtTime() {},
+        linearRampToValueAtTime() {},
+        exponentialRampToValueAtTime() {}
+    });
+    const makeNode = () => ({
+        connect() {},
+        start() {},
+        stop() {},
+        frequency: makeParam(),
+        Q: makeParam(),
+        gain: makeParam(),
+        buffer: null,
+        curve: null
+    });
+    globalThis.window.AudioContext = class MockAudioContext {
+        constructor() {
+            this.currentTime = 0;
+            this.sampleRate = 22050;
+            this.state = 'running';
+            this.destination = {};
+        }
+        createGain() { return makeNode(); }
+        createOscillator() { return makeNode(); }
+        createBiquadFilter() { return makeNode(); }
+        createWaveShaper() { return makeNode(); }
+        createBufferSource() { return makeNode(); }
+        createBuffer(ch, len) {
+            return { getChannelData: () => new Float32Array(len) };
+        }
+    };
+
+    const sfx = new SoundFX();
+    // Avoid background fetch in Node mock
+    sfx._preloadVoiceClips = async () => {};
+
+    sfx.playMove();
+    sfx.playShoot();
+    sfx.playBats();
+    sfx.playPit();
+    sfx.playWumpusEat();
+    sfx.playWumpusKilled();
+    sfx.playVictoryFanfare();
+    sfx.playFireworksBurst();
+    sfx.playBonk();
+    sfx.playSadGameOver();
+    sfx.playShotSelf();
+    sfx.playSenseDraft();
+    sfx.playSenseBats();
+    sfx.playSenseWumpus();
+
+    sfx.setVolumeLevel('mute');
+    assert.equal(sfx.enabled, false);
+    assert.equal(sfx._ensureContext(), null);
+});

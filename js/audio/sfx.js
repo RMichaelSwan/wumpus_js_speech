@@ -769,4 +769,106 @@ export class SoundFX {
             n.start(now + offset, Math.random() * 0.4, 0.11);
         });
     }
+
+    /**
+     * Invalid move / view-only bump / crooked arrow error: punchy retro 8-bit "BONK!" thump
+     */
+    playBonk() {
+        const ctx = this._ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        const osc = ctx.createOscillator();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(165, now);
+        osc.frequency.exponentialRampToValueAtTime(58, now + 0.13);
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.22, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+        osc.connect(gain);
+        gain.connect(this._out());
+        osc.start(now);
+        osc.stop(now + 0.16);
+    }
+
+    /**
+     * Celebratory 8-bit fireworks pop + sparkling crackle when defeated Wumpus explodes
+     */
+    playFireworksBurst() {
+        const ctx = this._ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        [0, 0.14, 0.28].forEach((offset, idx) => {
+            const t = now + offset;
+            // Shell pop
+            const pop = ctx.createOscillator();
+            pop.type = 'triangle';
+            pop.frequency.setValueAtTime(320 - idx * 35, t);
+            pop.frequency.exponentialRampToValueAtTime(65, t + 0.11);
+            const pGain = ctx.createGain();
+            pGain.gain.setValueAtTime(0.2, t);
+            pGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+            pop.connect(pGain);
+            pGain.connect(this._out());
+            pop.start(t);
+            pop.stop(t + 0.13);
+
+            // High 8-bit sparkle crackle
+            const spark = ctx.createBufferSource();
+            spark.buffer = this._noiseBuffer;
+            const hp = ctx.createBiquadFilter();
+            hp.type = 'bandpass';
+            hp.frequency.setValueAtTime(3200 + idx * 450, t + 0.02);
+            hp.Q.setValueAtTime(1.8, t + 0.02);
+            const sGain = ctx.createGain();
+            sGain.gain.setValueAtTime(0.001, t + 0.02);
+            sGain.gain.linearRampToValueAtTime(0.16, t + 0.05);
+            sGain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+            spark.connect(hp);
+            hp.connect(sGain);
+            sGain.connect(this._out());
+            spark.start(t + 0.02, Math.random() * 0.4, 0.35);
+        });
+    }
+
+    /**
+     * Classic 4-note descending 8-bit "wah-wah-wah-waaaah" for out-of-arrows or exhaustion loss
+     */
+    playSadGameOver() {
+        const ctx = this._ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        const notes = [
+            { f0: 293.66, f1: 285.0, t: 0.00, d: 0.24 },
+            { f0: 277.18, f1: 268.0, t: 0.26, d: 0.24 },
+            { f0: 261.63, f1: 252.0, t: 0.52, d: 0.24 },
+            { f0: 246.94, f1: 205.0, t: 0.78, d: 0.72 }
+        ];
+        for (const n of notes) {
+            const osc = ctx.createOscillator();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(n.f0, now + n.t);
+            osc.frequency.exponentialRampToValueAtTime(n.f1, now + n.t + n.d);
+
+            const lpf = ctx.createBiquadFilter();
+            lpf.type = 'lowpass';
+            lpf.frequency.setValueAtTime(1100, now + n.t);
+
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.001, now + n.t);
+            gain.gain.linearRampToValueAtTime(0.14, now + n.t + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+
+            osc.connect(lpf);
+            lpf.connect(gain);
+            gain.connect(this._out());
+            osc.start(now + n.t);
+            osc.stop(now + n.t + n.d + 0.02);
+        }
+    }
 }

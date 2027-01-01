@@ -21,6 +21,7 @@ export class HUD {
         this.onReplay = options.onReplay || (() => {});
         this.onStopReplay = options.onStopReplay || (() => {});
         this.onFirstPersonRotate = options.onFirstPersonRotate || (() => {});
+        this.onFirstPersonSnap = options.onFirstPersonSnap || (() => {});
         this.onShootPathChanged = options.onShootPathChanged || (() => {});
         this.onStartFromModal = options.onStartFromModal || (() => {});
         this.onStartTutorial = options.onStartTutorial || (() => {});
@@ -179,6 +180,7 @@ export class HUD {
                         <option value="mute">🔇 Mute</option>
                     </select>
                     <button class="btn btn-view-toggle" id="btn-view-toggle">Terminal ⌨️</button>
+                    <button class="btn btn-tutorial-hud" id="btn-hud-tutorial" title="Play Interactive Guided Tutorial">🎓 Tutorial</button>
                     <button class="btn btn-restart" id="btn-restart" title="New Game">New Game</button>
                 </div>
             </div>
@@ -334,9 +336,17 @@ export class HUD {
         const btnFpLeft = this.container.querySelector('#btn-fp-left');
         const btnFpAround = this.container.querySelector('#btn-fp-around');
         const btnFpRight = this.container.querySelector('#btn-fp-right');
-        if (btnFpLeft) btnFpLeft.addEventListener('click', () => this.onFirstPersonRotate(-Math.PI / 3));
+        if (btnFpLeft) btnFpLeft.addEventListener('click', () => this.onFirstPersonSnap(-1));
         if (btnFpAround) btnFpAround.addEventListener('click', () => this.onFirstPersonRotate(Math.PI));
-        if (btnFpRight) btnFpRight.addEventListener('click', () => this.onFirstPersonRotate(Math.PI / 3));
+        if (btnFpRight) btnFpRight.addEventListener('click', () => this.onFirstPersonSnap(1));
+
+        const btnHudTut = this.container.querySelector('#btn-hud-tutorial');
+        if (btnHudTut) {
+            btnHudTut.addEventListener('click', () => {
+                this.hideStartupModal();
+                this.onStartTutorial();
+            });
+        }
 
         const btnStartupNew = this.container.querySelector('#btn-startup-new');
         const btnStartupTut = this.container.querySelector('#btn-startup-tutorial');
@@ -421,6 +431,12 @@ export class HUD {
     setDifficultyValue(mode) {
         const diffSel = this.container.querySelector('#hud-difficulty');
         if (diffSel) diffSel.value = mode;
+    }
+
+    setVolumeValue(level) {
+        this.volumeLevel = level;
+        const volSel = this.container.querySelector('#hud-volume');
+        if (volSel) volSel.value = level;
     }
 
     setHardShootChoices(roomIds, onPickRoom) {

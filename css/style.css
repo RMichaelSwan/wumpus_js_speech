@@ -76,6 +76,13 @@ body {
     line-height: 1.6;
     color: #c9d8e8;
     background-color: #090d12;
+    background-image: repeating-linear-gradient(
+        0deg,
+        rgba(0, 240, 255, 0.018) 0px,
+        rgba(0, 240, 255, 0.018) 1px,
+        transparent 1px,
+        transparent 3px
+    );
 }
 
 .terminal-log::-webkit-scrollbar {
@@ -228,6 +235,7 @@ canvas#c {
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.5px;
+    font-variant-numeric: tabular-nums;
 }
 
 .room-badge {
@@ -863,6 +871,17 @@ canvas#c {
     background: #0f292e;
     color: #e0f7fa;
     border-color: #14b8a6;
+}
+
+.btn-tutorial-hud {
+    background: #1e293b;
+    color: #fde047;
+    border: 1px solid #a16207;
+}
+
+.btn-tutorial-hud:hover {
+    background: #334155;
+    border-color: #facc15;
 }
 
 .btn-restart {
