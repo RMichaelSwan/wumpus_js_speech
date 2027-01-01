@@ -10,7 +10,8 @@ import { GuidedTutorial } from './ui/tutorial.js';
 
 class App {
     constructor() {
-        this.currentMapName = 'standard';
+        const savedMap = this._loadPref('map');
+        this.currentMapName = (savedMap && MAP_DATA[savedMap]) ? savedMap : 'standard';
         this.game = new WumpusGame({ mapName: this.currentMapName });
         this.context = { waitingFor: 'action' }; // 'action', 'move_room', 'shoot_rooms'
         this.sfx = new SoundFX();
@@ -147,6 +148,7 @@ class App {
                 this.terminal.print(`Camera Auto-Zoom on move: <b>${enabled ? 'ON' : 'OFF'}</b>`);
             },
             onMapChange: (mapName) => {
+                this._savePref('map', mapName);
                 this.changeMap(mapName);
             },
             onNewGame: () => {
@@ -222,6 +224,11 @@ class App {
     }
 
     _restorePreferences() {
+        const mapSel = document.getElementById('hud-map');
+        if (mapSel && mapSel.querySelector(`option[value="${this.currentMapName}"]`)) {
+            mapSel.value = this.currentMapName;
+        }
+
         const savedTheme = this._loadPref('theme');
         const themeSel = document.getElementById('hud-theme');
         if (savedTheme && themeSel && themeSel.querySelector(`option[value="${savedTheme}"]`)) {
