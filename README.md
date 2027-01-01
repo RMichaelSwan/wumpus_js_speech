@@ -3,13 +3,14 @@
 A responsive, zero-build, static HTML/JavaScript edition of the classic **Hunt the Wumpus**, combining nostalgic 3D & 8-bit arcade style with multimodal voice, touch, mouse, and terminal controls:
 
 - **Three.js 0.187.0** interactive 3D cave visualizer across 4 classic maps (**Dodecahedron**, **Waterslide**, **Möbius**, and **Risk**).
-- **8 Visual Themes** (persisted across sessions via `localStorage`):
+- **9 Visual Themes** (persisted across sessions via `localStorage`):
   - **Desert** *(Default)*: Warm sandstone cavern facets.
   - **Christmas**: Festive green & crimson with falling snow particles.
   - **Forest**: Deep pine woodland with bark-brown nodes and mossy paths.
   - **Lava World**: Charred volcanic basalt with glowing molten magma tunnels.
   - **Obsidian Basalt**: Dark volcanic stone facets.
   - **Cave** *(Secret First-Person Mode!)*: Switches into a torchlit subterranean first-person cavern with a right-hand wooden bow viewmodel, map-shaped chamber floors/ceilings, stone archways at true 3D cardinal directions and uphill/downhill slopes, off-screen room badges, and a 3rd-person curved arrow-chase camera.
+  - **Flatland** *(2D Top-Down Map Mode)*: Fixed flat top-down cartographic board view with pan-only camera controls and distinct 2D geometric tokens for the Hunter, Wumpus, Bottomless Pits, and Super Bats.
   - **Neon Crystal (Translucent)**: Holographic crystal facets.
   - **Deep Space (Open)**: Floating nodes and tunnels in an open cosmic void.
 - **Guided Interactive Tutorial & Startup Modal**:

@@ -130,6 +130,20 @@ export const THEMES = {
         ambientLight: 0xd9cbb8,
         ambientIntensity: 0.65
     },
+    flatland: {
+        id: 'flatland',
+        name: 'Flatland',
+        isFlatland: true,
+        bodyVisible: false,
+        bodyType: null,
+        bodyProps: null,
+        nodeColor: 0x0284c7,
+        tunnelColor: 0x64748b,
+        tunnelEmissive: 0x000000,
+        background: 0x0f172a,
+        ambientLight: 0xffffff,
+        ambientIntensity: 1.0
+    },
     wireframe_crystal: {
         id: 'wireframe_crystal',
         name: 'Neon Crystal (Translucent)',

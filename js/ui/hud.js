@@ -61,6 +61,7 @@ export class HUD {
                         <option value="obsidian">Theme: Obsidian Basalt</option>
                         <option value="desert" selected>Theme: Desert</option>
                         <option value="cave">Theme: Cave</option>
+                        <option value="flatland">Theme: Flatland</option>
                         <option value="wireframe_crystal">Theme: Neon Crystal (Translucent)</option>
                         <option value="deep_space">Theme: Deep Space (Open)</option>
                     </select>

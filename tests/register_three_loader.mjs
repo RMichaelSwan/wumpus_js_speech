@@ -28,6 +28,7 @@ if (typeof globalThis.document === 'undefined') {
                             textBaseline: '',
                             clearRect() {},
                             fillRect() {},
+                            strokeRect() {},
                             beginPath() {},
                             arc() {},
                             fill() {},

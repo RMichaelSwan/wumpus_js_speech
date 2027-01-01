@@ -4,6 +4,7 @@ import { CaveGraph } from './dodecahedron.js';
 import { MarkerManager } from './markers.js';
 import { DifficultyManager } from './difficulty.js';
 import { FirstPersonCave } from './first_person.js';
+import { FlatlandView } from './flatland.js';
 
 export class WumpusViz {
     constructor(canvas, options = {}) {
@@ -62,6 +63,13 @@ export class WumpusViz {
         // Secret First-Person Cave mode (activated by selecting the "cave" theme)
         this.firstPerson = new FirstPersonCave(this.scene, this.camera);
         this.isFirstPerson = false;
+
+        // 2D Top-Down Flatland mode (activated by selecting the "flatland" theme)
+        this.flatland = new FlatlandView(this.scene);
+        this.flatland.buildMap(this.mapData);
+        this.isFlatland = false;
+        this._flatPanAnim = null;
+
         this._savedOrbitCamPos = this.camera.position.clone();
 
         // Subtle festive snowfall particles (visible on Christmas theme only)
@@ -228,11 +236,33 @@ export class WumpusViz {
             return null;
         };
 
+        const pickFlatlandNode = (pointer) => {
+            this.raycaster.setFromCamera(pointer, this.camera);
+            const hits = this.raycaster.intersectObjects(this.flatland.getClickableObjects(), false);
+            for (const hit of hits) {
+                const roomId = hit.object.userData.roomId;
+                const node = this.flatland.nodeMap.get(roomId);
+                if (node && node.group.visible) return roomId;
+            }
+            return null;
+        };
+
         const onPointerMove = (e) => {
             const p = getPointerPos(e);
             const dist = Math.hypot(p.rawX - this._dragStartPos.x, p.rawY - this._dragStartPos.y);
             if (dist > 8) {
                 this._isDragging = true;
+            }
+
+            if (this.isFlatland) {
+                if (!e.touches) {
+                    this.pointer.x = p.x;
+                    this.pointer.y = p.y;
+                    const hitRoomId = this._isDragging ? null : pickFlatlandNode(this.pointer);
+                    this.flatland.setHoveredRoom(hitRoomId);
+                    dom.style.cursor = this._isDragging ? 'grabbing' : (hitRoomId !== null ? 'pointer' : 'grab');
+                }
+                return;
             }
 
             if (this.isFirstPerson) {
@@ -290,6 +320,15 @@ export class WumpusViz {
                 const rect = dom.getBoundingClientRect();
                 this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
                 this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+                if (this.isFlatland) {
+                    const hitRoomId = pickFlatlandNode(this.pointer);
+                    if (hitRoomId !== null) {
+                        this.onNodeSelected(hitRoomId);
+                    }
+                    this._isDragging = false;
+                    return;
+                }
 
                 if (this.isFirstPerson) {
                     const isTouch = e.pointerType === 'touch' || Boolean(e.changedTouches);
@@ -371,6 +410,7 @@ export class WumpusViz {
         };
 
         addTracked(dom, 'mousedown', (e) => {
+            if (this.isFlatland || this.isFirstPerson) return;
             if (e.button === 1) {
                 e.preventDefault();
                 isRolling = true;
@@ -395,6 +435,7 @@ export class WumpusViz {
         });
 
         addTracked(dom, 'touchstart', (e) => {
+            if (this.isFlatland || this.isFirstPerson) return;
             if (e.touches.length === 2) {
                 const dx = e.touches[1].clientX - e.touches[0].clientX;
                 const dy = e.touches[1].clientY - e.touches[0].clientY;
@@ -512,6 +553,7 @@ export class WumpusViz {
         }
         this.difficulty.apply(gameStatus, this.caveGraph, this.markers);
         this.firstPerson.updateState(gameStatus, this.mapData);
+        this.flatland.updateState(gameStatus, this.difficulty.getMode());
         this._lastOffscreenSig = '';
     }
 
@@ -530,21 +572,25 @@ export class WumpusViz {
     setTheme(themeKey) {
         if (!this.caveGraph) return;
         const enteringFP = (themeKey === 'cave');
-        const wasFP = this.isFirstPerson;
+        const enteringFlat = (themeKey === 'flatland');
+        const wasSpecial = this.isFirstPerson || this.isFlatland;
 
         this.caveGraph.setTheme(themeKey, this.scene, this.ambientLight);
         this.isFirstPerson = enteringFP;
+        this.isFlatland = enteringFlat;
         this._lastOffscreenSig = '';
+        this._flatPanAnim = null;
+
+        if (!wasSpecial && (enteringFP || enteringFlat)) {
+            this._savedOrbitCamPos.copy(this.camera.position);
+        }
 
         if (enteringFP) {
-            if (!wasFP) {
-                this._savedOrbitCamPos.copy(this.camera.position);
-            }
+            this.flatland.setActive(false);
             this.cameraAnimation = null;
             this.worldGroup.visible = false;
             if (this.snowParticles) this.snowParticles.visible = false;
             if (this.controls) this.controls.enabled = false;
-            // Dim global lights for moody torchlit cavern (slightly brighter on mobile screens)
             const isMobile = window.innerWidth <= 860;
             if (this.ambientLight) this.ambientLight.intensity = isMobile ? 0.36 : 0.16;
             if (this.dirLight1) this.dirLight1.intensity = isMobile ? 0.18 : 0.08;
@@ -552,22 +598,60 @@ export class WumpusViz {
             if (this.camLight) this.camLight.intensity = isMobile ? 0.28 : 0.12;
             this.scene.background = new THREE.Color(0x050608);
             this.camera.near = 0.25;
+            this.camera.up.set(0, 1, 0);
             this.camera.updateProjectionMatrix();
             this.firstPerson.setActive(true);
+        } else if (enteringFlat) {
+            this.firstPerson.setActive(false);
+            this.cameraAnimation = null;
+            this.worldGroup.visible = false;
+            if (this.snowParticles) this.snowParticles.visible = false;
+            if (this.dirLight1) this.dirLight1.intensity = 1.0;
+            if (this.dirLight2) this.dirLight2.intensity = 0.5;
+            if (this.camLight) this.camLight.intensity = 0.0;
+            this.scene.background = new THREE.Color(0x0f172a);
+            this.camera.near = 1;
+            this.camera.up.set(0, 1, 0);
+            this.camera.updateProjectionMatrix();
+
+            const zDist = 420 * this._getAspectZoomScale();
+            this.camera.position.set(0, 0, zDist);
+            this.camera.lookAt(0, 0, 0);
+            if (this.controls) {
+                this.controls.enabled = true;
+                this.controls.enableRotate = false;
+                this.controls.enablePan = true;
+                this.controls.screenSpacePanning = true;
+                this.controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+                this.controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
+                this.controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+                this.controls.touches.ONE = THREE.TOUCH.PAN;
+                this.controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+                this.controls.target.set(0, 0, 0);
+                this.controls.update();
+            }
+            this.flatland.setActive(true);
         } else {
             this.firstPerson.setActive(false);
+            this.flatland.setActive(false);
             this.worldGroup.visible = true;
             if (this.snowParticles) this.snowParticles.visible = (themeKey === 'christmas');
-            // Restore normal 3D orbit lighting & camera near plane
             if (this.dirLight1) this.dirLight1.intensity = 1.2;
             if (this.dirLight2) this.dirLight2.intensity = 0.8;
             if (this.camLight) this.camLight.intensity = 0.55;
             this.camera.near = 1;
+            this.camera.up.set(0, 1, 0);
             this.camera.updateProjectionMatrix();
-            if (wasFP) {
+            if (wasSpecial) {
                 this.camera.position.copy(this._savedOrbitCamPos);
                 this.camera.lookAt(0, 0, 0);
                 if (this.controls) {
+                    this.controls.enableRotate = true;
+                    this.controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+                    this.controls.mouseButtons.MIDDLE = null;
+                    this.controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+                    this.controls.touches.ONE = THREE.TOUCH.ROTATE;
+                    this.controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
                     this.controls.target.set(0, 0, 0);
                     this.controls.enabled = true;
                     this.controls.update();
@@ -606,6 +690,9 @@ export class WumpusViz {
     }
 
     setTutorialHighlightRoom(roomId) {
+        if (this.flatland) {
+            this.flatland.setTutorialHighlightRoom(roomId);
+        }
         if (this._tutorialHighlightRoomId && this._tutorialHighlightRoomId !== roomId) {
             const prevNode = this.caveGraph.nodeMeshes.get(this._tutorialHighlightRoomId);
             if (prevNode && prevNode.group) prevNode.group.scale.setScalar(1.0);
@@ -619,18 +706,45 @@ export class WumpusViz {
     }
 
     setNodeScale(scale) {
-        if (!this.caveGraph) return;
-        this.caveGraph.setNodeScale(scale);
+        if (this.caveGraph) this.caveGraph.setNodeScale(scale);
+        if (this.flatland) this.flatland.setNodeScale(scale);
     }
 
     /**
      * Smoothly bring the player's current room toward the camera using
-     * pure shortest-arc quaternion slerp on the world group, tilted slightly
-     * toward the front of the player's face (instead of straight over their hat).
+     * pure shortest-arc quaternion slerp on the world group (or 2D pan in Flatland).
      */
     focusOnRoom(roomId, smooth = true) {
         if (this.isFirstPerson) return;
-        if (!this.autoZoom || !this.isSupported || !this.caveGraph.nodeMeshes.has(roomId)) return;
+        if (!this.autoZoom || !this.isSupported) return;
+
+        if (this.isFlatland) {
+            const pos2d = this.flatland.getRoomPosition(roomId);
+            if (!pos2d) return;
+            // Gentle pan bias toward active room while keeping surrounding map visible
+            const tx = pos2d.x * 0.45;
+            const ty = pos2d.y * 0.45;
+            if (!smooth) {
+                const z = this.camera.position.z;
+                this.camera.position.set(tx, ty, z);
+                if (this.controls) {
+                    this.controls.target.set(tx, ty, 0);
+                    this.controls.update();
+                }
+                return;
+            }
+            this._flatPanAnim = {
+                startX: this.controls ? this.controls.target.x : this.camera.position.x,
+                startY: this.controls ? this.controls.target.y : this.camera.position.y,
+                targetX: tx,
+                targetY: ty,
+                startTime: performance.now(),
+                duration: 480
+            };
+            return;
+        }
+
+        if (!this.caveGraph.nodeMeshes.has(roomId)) return;
 
         const node = this.caveGraph.nodeMeshes.get(roomId);
         const targetRadius = this._getTargetRadius(); // gentle zoom, scaled for portrait screens
@@ -692,6 +806,10 @@ export class WumpusViz {
             this.firstPerson.animateWalk(path, onComplete);
             return;
         }
+        if (this.isFlatland && this.flatland) {
+            this.flatland.animatePlayerMove(path, onComplete);
+            return;
+        }
         const positions = path.map(id => this.caveGraph.nodeMeshes.get(id).position);
         this.markers.animatePlayerMove(positions, onComplete);
     }
@@ -708,6 +826,10 @@ export class WumpusViz {
             this.firstPerson.animateArrowFlight(flightPath, onComplete);
             return;
         }
+        if (this.isFlatland && this.flatland) {
+            this.flatland.animateArrowShoot(flightPath, onComplete);
+            return;
+        }
         const positions = flightPath.map(id => this.caveGraph.nodeMeshes.get(id).position);
         this.markers.animateArrowShoot(positions, onComplete);
     }
@@ -718,11 +840,15 @@ export class WumpusViz {
      */
     cancelAnimations() {
         this.cameraAnimation = null;
+        this._flatPanAnim = null;
         if (this.markers) {
             this.markers.activeMoveAnimation = null;
             this.markers.activeArrowAnimation = null;
             if (this.markers.arrowMesh) this.markers.arrowMesh.visible = false;
             this.markers.resetEventTransforms();
+        }
+        if (this.flatland) {
+            this.flatland.cancelAnimations();
         }
         if (this.firstPerson) {
             this.firstPerson._walkAnim = null;
@@ -747,6 +873,8 @@ export class WumpusViz {
         if (this.isFirstPerson && this.firstPerson) {
             this.firstPerson.playEventAnimation(type, opts);
             if (opts.onComplete) opts.onComplete();
+        } else if (this.isFlatland && this.flatland) {
+            this.flatland.playEventAnimation(type, opts);
         } else if (this.markers) {
             const resolved = { ...opts };
             if (opts.batRoom && this.caveGraph.nodeMeshes.has(opts.batRoom)) {
@@ -776,6 +904,40 @@ export class WumpusViz {
                     this._onOffscreenUpdate(inds);
                 }
             }
+            this.renderer.render(this.scene, this.camera);
+            return;
+        }
+
+        if (this.isFlatland) {
+            this.flatland.update(time * 0.001);
+
+            if (this.flatland.activeArrowAnim && this.flatland.arrowToken.visible && this.controls) {
+                // Smoothly pan top-down camera to follow the 2D flying arrow
+                const ax = this.flatland.arrowToken.position.x * 0.5;
+                const ay = this.flatland.arrowToken.position.y * 0.5;
+                this.controls.target.x += (ax - this.controls.target.x) * 0.12;
+                this.controls.target.y += (ay - this.controls.target.y) * 0.12;
+                this._flatPanAnim = null;
+            } else if (this._flatPanAnim && this.controls) {
+                const anim = this._flatPanAnim;
+                const t = Math.min(1, (performance.now() - anim.startTime) / anim.duration);
+                const ease = 0.5 - 0.5 * Math.cos(Math.PI * t);
+                this.controls.target.x = THREE.MathUtils.lerp(anim.startX, anim.targetX, ease);
+                this.controls.target.y = THREE.MathUtils.lerp(anim.startY, anim.targetY, ease);
+                if (t >= 1) this._flatPanAnim = null;
+            }
+
+            if (this.controls) {
+                // Clamp pan bounds & keep camera strictly perpendicular directly above target (0 tilt!)
+                this.controls.target.x = THREE.MathUtils.clamp(this.controls.target.x, -230, 230);
+                this.controls.target.y = THREE.MathUtils.clamp(this.controls.target.y, -230, 230);
+                this.controls.target.z = 0;
+                const zHeight = THREE.MathUtils.clamp(this.camera.position.z, 160, 760);
+                this.camera.position.set(this.controls.target.x, this.controls.target.y, zHeight);
+                this.camera.up.set(0, 1, 0);
+                this.controls.update();
+            }
+
             this.renderer.render(this.scene, this.camera);
             return;
         }

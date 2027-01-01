@@ -116,9 +116,14 @@ def main():
         """)
         assert tut["blockedWrong"] is False and tut["wonStatus"] == "WON" and tut["postTutDiff"] == "normal", f"Tutorial failed: {tut}"
 
-        # 3. Orbital Hardest 3-option non-adjacent shoot guesses
+        # 3. Orbital Hardest 3-option non-adjacent shoot guesses + Flatland 2D top-down theme switch
         hard_orb = js("""
             const app = window.app;
+            const themeSel = document.getElementById('hud-theme');
+            themeSel.value = 'flatland';
+            themeSel.dispatchEvent(new Event('change'));
+            const isFlat = app.viz.isFlatland === true && app.viz.flatland.nodeMap.size === 20;
+
             const diffSel = document.getElementById('hud-difficulty');
             diffSel.value = 'hardest';
             diffSel.dispatchEvent(new Event('change'));
@@ -129,9 +134,9 @@ def main():
             btns[0].click();
             const targetsLen = app.hud.shootTargets.length;
             app.hud.setMode('move');
-            return { count, targetsLen };
+            return { isFlat, count, targetsLen };
         """)
-        assert hard_orb["count"] == 3 and hard_orb["targetsLen"] == 2, f"Orbital Hard shoot failed: {hard_orb}"
+        assert hard_orb["isFlat"] is True and hard_orb["count"] == 3 and hard_orb["targetsLen"] == 2, f"Flatland/Hard shoot failed: {hard_orb}"
 
         # 4. First-Person Cave mode + HUD Left/Right room snap + Replay deflected red arrow text + Step/Scrub controls
         js("""

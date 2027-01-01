@@ -7,10 +7,11 @@ import { CaveGraph, THEMES } from '../js/viz/dodecahedron.js';
 import { DifficultyManager } from '../js/viz/difficulty.js';
 import { MarkerManager } from '../js/viz/markers.js';
 import { FirstPersonCave } from '../js/viz/first_person.js';
+import { FlatlandView } from '../js/viz/flatland.js';
 import { SoundFX } from '../js/audio/sfx.js';
 
-test('CaveGraph builds all 4 maps and applies all 8 themes, with outward Mobius normals & lifted tunnels', () => {
-    const expectedThemes = ['christmas', 'solid_green', 'lava', 'obsidian', 'desert', 'cave', 'wireframe_crystal', 'deep_space'];
+test('CaveGraph builds all 4 maps and applies all 9 themes, with outward Mobius normals & lifted tunnels', () => {
+    const expectedThemes = ['christmas', 'solid_green', 'lava', 'obsidian', 'desert', 'cave', 'flatland', 'wireframe_crystal', 'deep_space'];
     for (const t of expectedThemes) {
         assert.ok(THEMES[t], `Missing theme: ${t}`);
     }
@@ -108,6 +109,35 @@ test('FirstPersonCave builds rooms, snaps directions, masks Hard Mode shoot labe
         fp.playEventAnimation(ev);
         fp.update(1.0);
         assert.equal(fp._eventAnim.type, ev);
+    }
+});
+
+test('FlatlandView builds 2D top-down maps for all 4 topologies, enforces fog of war, and runs all 2D animations', () => {
+    for (const mapName of ['standard', 'waterslide', 'mobius', 'risk']) {
+        const scene = new THREE.Scene();
+        const flat = new FlatlandView(scene);
+        flat.buildMap(MAP_DATA[mapName]);
+        flat.setActive(true);
+        assert.equal(flat.nodeMap.size, 20);
+        assert.equal(flat.getClickableObjects().length, 20);
+
+        const game = new WumpusGame({ mapName, seed: 42 });
+        flat.updateState(game.getStatus(), 'hardest');
+        const visHard = [...flat.nodeMap.values()].filter(n => n.group.visible).length;
+        assert.ok(visHard >= 2 && visHard <= 8);
+        assert.equal(flat.wumpusToken.visible, false);
+
+        flat.updateState(game.getStatus(), 'tutorial');
+        const visCheat = [...flat.nodeMap.values()].filter(n => n.group.visible).length;
+        assert.equal(visCheat, 20);
+        assert.equal(flat.wumpusToken.visible, true);
+
+        for (const ev of ['pit_fall', 'bat_snatch', 'wumpus_eat', 'wumpus_killed', 'shot_self']) {
+            flat.playEventAnimation(ev, { batIndex: 0 });
+            flat.update(1.2);
+            assert.equal(flat.activeEventAnim.type, ev);
+            flat.resetEventTransforms();
+        }
     }
 });
 
