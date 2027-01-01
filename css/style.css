@@ -565,6 +565,43 @@ canvas#c {
     font-weight: 700;
 }
 
+.replay-scrubber-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(8, 20, 36, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 8px;
+    padding: 4px 10px;
+}
+
+.btn-replay-nav {
+    background: #1e293b;
+    color: #e0f2fe;
+    border: 1px solid #38bdf8;
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.btn-replay-nav:hover:not(:disabled) {
+    background: #0369a1;
+}
+
+.btn-replay-nav:disabled {
+    opacity: 0.4;
+    border-color: #475569;
+    cursor: not-allowed;
+}
+
+.replay-slider {
+    width: 120px;
+    accent-color: #38bdf8;
+    cursor: pointer;
+}
+
 /* First-Person Cave Rotation Controls & Off-Screen Tunnel Indicators */
 .hud-fp-offscreen {
     position: absolute;

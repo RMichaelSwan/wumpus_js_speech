@@ -18,6 +18,8 @@ class App {
 
         // Replay state
         this.isReplaying = false;
+        this.replayPaused = false;
+        this.replayStep = 0;
         this._replayTimer = null;
         this._audioTimers = [];
         this.lastGameRecord = null;
@@ -171,6 +173,15 @@ class App {
             },
             onStopReplay: () => {
                 this.stopReplay();
+            },
+            onReplayStep: (delta) => {
+                this.stepReplay(delta);
+            },
+            onReplaySeek: (targetStep) => {
+                this.seekReplayStep(targetStep, { pause: true });
+            },
+            onReplayTogglePlay: () => {
+                this.toggleReplayPlayPause();
             }
         });
 
@@ -343,11 +354,21 @@ class App {
         this.hud.showEndBanner(outcomeType, outcomeTitle, outcomeSub);
     }
 
+    _describeReplayEntry(entry) {
+        if (!entry) return '';
+        if (entry.action === 'move') return `Move → Room ${entry.target}`;
+        if (entry.action === 'shoot') return `Shoot → [${entry.target.join(', ')}]`;
+        return '';
+    }
+
     startReplay() {
         if (!this.lastGameRecord || this.isReplaying) return;
         this._clearPendingAudio();
+        this.viz.cancelAnimations();
         const rec = this.lastGameRecord;
         this.isReplaying = true;
+        this.replayPaused = false;
+        this.replayStep = 0;
         this._savedDifficultyBeforeReplay = this.viz.difficulty.getMode();
 
         // Reset game to exact starting seed & map with tutorial (full-reveal) mode
@@ -359,38 +380,180 @@ class App {
         this.terminal.clear();
         this.terminal.print(`<b>🔁 REPLAYING GAME (Seed: ${rec.seed}) — All hazards & Wumpus revealed!</b>`);
         this.syncState();
-        this.hud.showReplayBanner(0, rec.history.length);
+        this.hud.showReplayBanner(0, rec.history.length, { isPlaying: true });
 
-        let idx = 0;
-        const stepNext = () => {
-            if (!this.isReplaying) return;
-            if (idx >= rec.history.length) {
-                this.isReplaying = false;
-                this.terminal.print('<b>🔁 Replay complete.</b>');
-                this.hud.showEndBanner(rec.outcomeType, rec.outcomeTitle, `${rec.outcomeSub} (Replay finished)`);
+        this._scheduleNextReplayTick(this.viz.isFirstPerson ? 1500 : 1200);
+    }
+
+    _scheduleNextReplayTick(delayMs) {
+        clearTimeout(this._replayTimer);
+        this._replayTimer = null;
+        if (!this.isReplaying || this.replayPaused) return;
+        const rec = this.lastGameRecord;
+        if (!rec) return;
+
+        this._replayTimer = setTimeout(() => {
+            if (!this.isReplaying || this.replayPaused) return;
+            if (this.replayStep >= rec.history.length) {
+                this.replayPaused = true;
+                this.terminal.print('<b>🔁 Replay complete — use ⏮ / ⏭ or the slider to inspect any move.</b>');
+                this.hud.showReplayBanner(this.replayStep, rec.history.length, {
+                    isPlaying: false,
+                    stepSummary: 'Finished'
+                });
                 return;
             }
-            const entry = rec.history[idx];
-            idx++;
-            this.hud.showReplayBanner(idx, rec.history.length);
-            let moveRes = null;
-            let shootRes = null;
-            if (entry.action === 'move') {
-                this.terminal.print(`🔁 Move → Room ${entry.target}`, 'user-command');
-                moveRes = this.executeMove(entry.target, { fromReplay: true });
-            } else if (entry.action === 'shoot') {
-                shootRes = this.executeShoot(entry.target, { fromReplay: true });
+            const nextDelay = this._playSingleReplayEntry(this.replayStep);
+            this.replayStep++;
+            const entry = rec.history[this.replayStep - 1];
+            const atEnd = this.replayStep >= rec.history.length;
+            if (atEnd) {
+                // Schedule completion notice after the final move's animation finishes
+                this._scheduleNextReplayTick(nextDelay);
+            } else {
+                this._scheduleNextReplayTick(nextDelay);
             }
-            // Give animations & camera focus time to finish (extra time after Super Bat teleport or multi-room arrow flight!)
-            const baseDelayMs = this.viz.isFirstPerson ? 2650 : 1850;
-            let extraDelayMs = (moveRes && moveRes.batsInvolved) ? 950 : 0;
-            if (shootRes && shootRes.flightPath && shootRes.flightPath.length > 2) {
-                extraDelayMs += (shootRes.flightPath.length - 2) * (this.viz.isFirstPerson ? 1050 : 520);
-            }
-            this._replayTimer = setTimeout(stepNext, baseDelayMs + extraDelayMs);
-        };
+            this.hud.showReplayBanner(this.replayStep, rec.history.length, {
+                isPlaying: !this.replayPaused,
+                stepSummary: this._describeReplayEntry(entry)
+            });
+        }, delayMs);
+    }
 
-        this._replayTimer = setTimeout(stepNext, this.viz.isFirstPerson ? 1500 : 1200);
+    /**
+     * Play entry at `entryIdx` on the current `this.game` instance with full animation & SFX,
+     * returning the recommended millisecond delay for the animation to finish.
+     */
+    _playSingleReplayEntry(entryIdx) {
+        const rec = this.lastGameRecord;
+        const entry = rec.history[entryIdx];
+        let moveRes = null;
+        let shootRes = null;
+        if (entry.action === 'move') {
+            this.terminal.print(`🔁 [Turn ${entryIdx + 1}] Move → Room ${entry.target}`, 'user-command');
+            moveRes = this.executeMove(entry.target, { fromReplay: true });
+        } else if (entry.action === 'shoot') {
+            shootRes = this.executeShoot(entry.target, { fromReplay: true });
+        }
+        const baseDelayMs = this.viz.isFirstPerson ? 2650 : 1850;
+        let extraDelayMs = (moveRes && moveRes.batsInvolved) ? 950 : 0;
+        if (shootRes && shootRes.flightPath && shootRes.flightPath.length > 2) {
+            extraDelayMs += (shootRes.flightPath.length - 2) * (this.viz.isFirstPerson ? 1050 : 520);
+        }
+        return baseDelayMs + extraDelayMs;
+    }
+
+    /**
+     * Jump deterministically to any turn `targetStep` (0 = initial board, 1..N = replay move `targetStep` live!).
+     */
+    seekReplayStep(targetStep, options = {}) {
+        if (!this.isReplaying || !this.lastGameRecord) return;
+        const rec = this.lastGameRecord;
+        const total = rec.history.length;
+        const clamped = Math.max(0, Math.min(total, Number(targetStep) || 0));
+
+        if (options.pause !== false) {
+            this.replayPaused = true;
+        }
+        clearTimeout(this._replayTimer);
+        this._replayTimer = null;
+        this._clearPendingAudio();
+        this.viz.cancelAnimations();
+
+        // Rebuild exact deterministic board from seed
+        this.currentMapName = rec.mapName;
+        this.game = new WumpusGame({ mapName: rec.mapName, seed: rec.seed });
+        this.viz.setDifficultyMode('tutorial');
+        this.hud.clearShootTargets();
+        this.hud.setMode('move');
+        this.terminal.clear();
+        this.terminal.print(`<b>🔁 REPLAYING GAME (Seed: ${rec.seed}) — All hazards & Wumpus revealed!</b>`);
+
+        if (clamped === 0) {
+            this.replayStep = 0;
+            this.syncState();
+            this.hud.showReplayBanner(0, total, { isPlaying: !this.replayPaused });
+            if (!this.replayPaused) {
+                this._scheduleNextReplayTick(900);
+            }
+            return;
+        }
+
+        // Fast-forward turns 0 .. clamped - 2 silently on the engine so state before `clamped - 1` is exact
+        for (let i = 0; i < clamped - 1; i++) {
+            const past = rec.history[i];
+            if (past.action === 'move') {
+                const r = this.game.move(past.target);
+                const batNote = r.batsInvolved ? ` (🦇 → Room ${r.finalRoom})` : '';
+                this.terminal.print(`🔁 [Turn ${i + 1}] Move → Room ${past.target}${batNote}`, 'user-command');
+            } else if (past.action === 'shoot') {
+                const r = this.game.shoot(past.target);
+                const aimedStr = past.target.join(', ');
+                const actualRooms = (r.flightPath && r.flightPath.length > 1) ? r.flightPath.slice(1) : [];
+                const actualStr = actualRooms.join(', ');
+                if (actualRooms.length > 0 && actualStr !== aimedStr) {
+                    const highlighted = actualRooms
+                        .map((rm, k) => (rm !== past.target[k]
+                            ? `<span style="color:#ff5252;font-weight:700;">${rm}</span>`
+                            : String(rm)))
+                        .join(', ');
+                    this.terminal.print(`🔁 [Turn ${i + 1}] Shoot → aimed [${aimedStr}] (arrow flew → [${highlighted}])`, 'user-command');
+                } else {
+                    this.terminal.print(`🔁 [Turn ${i + 1}] Shoot → [${aimedStr}]`, 'user-command');
+                }
+            }
+        }
+
+        // Snap 3D / First-Person scene cleanly to the board state immediately preceding turn `clamped`
+        this.viz.updateState(this.game.getStatus());
+        this.viz.focusOnRoom(this.game.hunter, false);
+        this.hud.updateStats(this.game.getStatus());
+
+        // Now play turn `clamped - 1` live with full animation and sound!
+        const delayMs = this._playSingleReplayEntry(clamped - 1);
+        this.replayStep = clamped;
+        const entry = rec.history[clamped - 1];
+        this.hud.showReplayBanner(this.replayStep, total, {
+            isPlaying: !this.replayPaused,
+            stepSummary: this._describeReplayEntry(entry)
+        });
+
+        if (!this.replayPaused) {
+            this._scheduleNextReplayTick(delayMs);
+        }
+    }
+
+    stepReplay(delta) {
+        if (!this.isReplaying || !this.lastGameRecord) return;
+        const target = this.replayStep + delta;
+        if (target < 0 || target > this.lastGameRecord.history.length) return;
+        this.seekReplayStep(target, { pause: true });
+    }
+
+    toggleReplayPlayPause() {
+        if (!this.isReplaying || !this.lastGameRecord) return;
+        const total = this.lastGameRecord.history.length;
+        if (this.replayPaused) {
+            this.replayPaused = false;
+            // If already at the end of the replay, restart cleanly from turn 0!
+            if (this.replayStep >= total) {
+                this.seekReplayStep(0, { pause: false });
+                return;
+            }
+            this.hud.showReplayBanner(this.replayStep, total, {
+                isPlaying: true,
+                stepSummary: this.replayStep > 0 ? this._describeReplayEntry(this.lastGameRecord.history[this.replayStep - 1]) : ''
+            });
+            this._scheduleNextReplayTick(350);
+        } else {
+            this.replayPaused = true;
+            clearTimeout(this._replayTimer);
+            this._replayTimer = null;
+            this.hud.showReplayBanner(this.replayStep, total, {
+                isPlaying: false,
+                stepSummary: this.replayStep > 0 ? this._describeReplayEntry(this.lastGameRecord.history[this.replayStep - 1]) : 'Paused'
+            });
+        }
     }
 
     stopReplay(showSummary = true) {
@@ -399,6 +562,8 @@ class App {
         this._clearPendingAudio();
         if (!this.isReplaying) return;
         this.isReplaying = false;
+        this.replayPaused = false;
+        this.viz.cancelAnimations();
         if (showSummary && this.lastGameRecord) {
             this.hud.showEndBanner(
                 this.lastGameRecord.outcomeType,

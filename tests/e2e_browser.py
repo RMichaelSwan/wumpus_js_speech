@@ -133,7 +133,7 @@ def main():
         """)
         assert hard_orb["count"] == 3 and hard_orb["targetsLen"] == 2, f"Orbital Hard shoot failed: {hard_orb}"
 
-        # 4. First-Person Cave mode + HUD Left/Right room snap + Replay deflected red arrow text
+        # 4. First-Person Cave mode + HUD Left/Right room snap + Replay deflected red arrow text + Step/Scrub controls
         js("""
             const app = window.app;
             const themeSel = document.getElementById('hud-theme');
@@ -145,18 +145,58 @@ def main():
             // Click HUD Left/Right snap buttons
             document.getElementById('btn-fp-right').click();
 
-            // Shoot with a decoy in Hard Mode, then trigger Replay
-            document.getElementById('btn-mode-shoot').click();
-            app.handleNodeSelected(fp.clickableArrows[0].userData.roomId);
-            const decoy = fp.clickableArrows.find(hb => hb.userData.isDecoy);
-            app.handleNodeSelected(decoy.userData.roomId);
-            document.getElementById('btn-fire-arrow').click();
+            // Make 2 moves then shoot with a decoy in Hard Mode so replay has 3 turns to scrub back and forth!
+            const m1 = app.game.getStatus().exits[0];
+            app.handleNodeSelected(m1);
+            fp.updateState(app.game.getStatus(), app.viz.mapData);
+            if (app.game.status === 'PLAYING') {
+                const m2 = app.game.getStatus().exits[0];
+                app.handleNodeSelected(m2);
+                fp.updateState(app.game.getStatus(), app.viz.mapData);
+            }
+            if (app.game.status === 'PLAYING') {
+                document.getElementById('btn-mode-shoot').click();
+                app.handleNodeSelected(fp.clickableArrows[0].userData.roomId);
+                const decoy = fp.clickableArrows.find(hb => hb.userData.isDecoy);
+                app.handleNodeSelected(decoy.userData.roomId);
+                document.getElementById('btn-fire-arrow').click();
+            }
             app._saveLastGameRecord('TEST', 'sub', 'lose');
             app.startReplay();
         """)
-        time.sleep(2.4)
-        replay_html = js("return document.getElementById('terminal-log').innerHTML;")
-        assert "arrow flew" in replay_html and "#ff5252" in replay_html, "Missing red deflected arrow log in replay"
+        scrub = js("""
+            const app = window.app;
+            const total = app.lastGameRecord.history.length;
+            // Jump directly to final turn via slider
+            const slider = document.getElementById('replay-slider');
+            slider.value = String(total);
+            slider.dispatchEvent(new Event('input'));
+            const stepAtEnd = app.replayStep;
+            const pausedOnScrub = app.replayPaused;
+            const htmlAtEnd = document.getElementById('terminal-log').innerHTML;
+
+            // Step backward 1 turn via Prev button
+            document.getElementById('btn-replay-prev').click();
+            const stepAfterPrev = app.replayStep;
+            const hunterAtPrev = app.game.hunter;
+
+            // Step forward 1 turn via Next button
+            document.getElementById('btn-replay-next').click();
+            const stepAfterNext = app.replayStep;
+
+            // Jump back to Turn 0 (initial board)
+            slider.value = '0';
+            slider.dispatchEvent(new Event('input'));
+            const stepAtZero = app.replayStep;
+
+            return { total, stepAtEnd, pausedOnScrub, htmlAtEnd, stepAfterPrev, hunterAtPrev, stepAfterNext, stepAtZero };
+        """)
+        assert scrub["stepAtEnd"] == scrub["total"] and scrub["pausedOnScrub"] is True, f"Slider scrub failed: {scrub}"
+        assert scrub["stepAfterPrev"] == scrub["total"] - 1, f"Prev step failed: {scrub}"
+        assert scrub["stepAfterNext"] == scrub["total"], f"Next step failed: {scrub}"
+        assert scrub["stepAtZero"] == 0, f"Zero scrub failed: {scrub}"
+        if scrub["total"] >= 3:
+            assert "arrow flew" in scrub["htmlAtEnd"] and "#ff5252" in scrub["htmlAtEnd"], "Missing red deflected arrow log in replay"
 
         # 5. localStorage preference persistence across reload
         js("""

@@ -20,6 +20,9 @@ export class HUD {
         this.onVolumeChange = options.onVolumeChange || (() => {});
         this.onReplay = options.onReplay || (() => {});
         this.onStopReplay = options.onStopReplay || (() => {});
+        this.onReplayStep = options.onReplayStep || (() => {});
+        this.onReplaySeek = options.onReplaySeek || (() => {});
+        this.onReplayTogglePlay = options.onReplayTogglePlay || (() => {});
         this.onFirstPersonRotate = options.onFirstPersonRotate || (() => {});
         this.onFirstPersonSnap = options.onFirstPersonSnap || (() => {});
         this.onShootPathChanged = options.onShootPathChanged || (() => {});
@@ -115,6 +118,12 @@ export class HUD {
                 <div class="end-banner-text">
                     <span class="end-banner-title" id="end-banner-title">GAME OVER</span>
                     <span class="end-banner-sub" id="end-banner-sub"></span>
+                </div>
+                <div class="replay-scrubber-bar" id="replay-scrubber-bar" style="display:none;">
+                    <button class="btn btn-replay-nav" id="btn-replay-prev" title="Previous Move">⏮</button>
+                    <button class="btn btn-replay-nav" id="btn-replay-play" title="Pause / Play">⏸</button>
+                    <button class="btn btn-replay-nav" id="btn-replay-next" title="Next Move">⏭</button>
+                    <input type="range" class="replay-slider" id="replay-slider" min="0" max="1" step="1" value="0" title="Scrub to specific move">
                 </div>
                 <div class="end-banner-actions">
                     <button class="btn btn-replay" id="btn-replay">🔁 Replay</button>
@@ -315,6 +324,26 @@ export class HUD {
                 } else {
                     this.onReplay();
                 }
+            });
+        }
+
+        const btnReplayPrev = this.container.querySelector('#btn-replay-prev');
+        const btnReplayPlay = this.container.querySelector('#btn-replay-play');
+        const btnReplayNext = this.container.querySelector('#btn-replay-next');
+        const replaySlider = this.container.querySelector('#replay-slider');
+
+        if (btnReplayPrev) {
+            btnReplayPrev.addEventListener('click', () => this.onReplayStep(-1));
+        }
+        if (btnReplayPlay) {
+            btnReplayPlay.addEventListener('click', () => this.onReplayTogglePlay());
+        }
+        if (btnReplayNext) {
+            btnReplayNext.addEventListener('click', () => this.onReplayStep(1));
+        }
+        if (replaySlider) {
+            replaySlider.addEventListener('input', (e) => {
+                this.onReplaySeek(parseInt(e.target.value, 10));
             });
         }
 
@@ -571,8 +600,10 @@ export class HUD {
         const titleEl = this.container.querySelector('#end-banner-title');
         const subEl = this.container.querySelector('#end-banner-sub');
         const replayBtn = this.container.querySelector('#btn-replay');
+        const scrubber = this.container.querySelector('#replay-scrubber-bar');
         if (!banner || !vignette) return;
 
+        if (scrubber) scrubber.style.display = 'none';
         vignette.className = `viz-vignette ${type === 'win' ? 'win' : 'lose'}`;
         vignette.style.display = 'block';
         banner.className = `hud-end-banner ${type === 'win' ? 'win' : 'lose'}`;
@@ -585,13 +616,20 @@ export class HUD {
         }
     }
 
-    showReplayBanner(step, total) {
+    showReplayBanner(step, total, opts = {}) {
         this._isReplaying = true;
+        const isPlaying = opts.isPlaying !== undefined ? Boolean(opts.isPlaying) : true;
+        const stepSummary = opts.stepSummary || '';
         const vignette = this.container.querySelector('#viz-vignette');
         const banner = this.container.querySelector('#hud-end-banner');
         const titleEl = this.container.querySelector('#end-banner-title');
         const subEl = this.container.querySelector('#end-banner-sub');
         const replayBtn = this.container.querySelector('#btn-replay');
+        const scrubber = this.container.querySelector('#replay-scrubber-bar');
+        const btnPrev = this.container.querySelector('#btn-replay-prev');
+        const btnPlay = this.container.querySelector('#btn-replay-play');
+        const btnNext = this.container.querySelector('#btn-replay-next');
+        const slider = this.container.querySelector('#replay-slider');
         if (!banner || !vignette) return;
 
         vignette.className = 'viz-vignette replay';
@@ -599,10 +637,26 @@ export class HUD {
         banner.className = 'hud-end-banner replay';
         banner.style.display = 'flex';
         titleEl.textContent = '🔁 REPLAY (All Revealed)';
-        subEl.textContent = total > 0 ? `Turn ${step} of ${total}` : 'Starting state';
+        const baseSub = total > 0
+            ? (step === 0 ? `Start (0 / ${total})` : `Turn ${step} / ${total}`)
+            : 'Starting state';
+        subEl.textContent = stepSummary ? `${baseSub} — ${stepSummary}` : baseSub;
+
+        if (scrubber) scrubber.style.display = 'flex';
+        if (btnPrev) btnPrev.disabled = step <= 0;
+        if (btnNext) btnNext.disabled = step >= total;
+        if (btnPlay) {
+            btnPlay.textContent = isPlaying ? '⏸' : '▶';
+            btnPlay.title = isPlaying ? 'Pause Replay' : (step >= total ? 'Restart Replay' : 'Resume Replay');
+        }
+        if (slider) {
+            slider.max = String(Math.max(0, total));
+            slider.value = String(step);
+            slider.disabled = total <= 0;
+        }
         if (replayBtn) {
             replayBtn.style.display = 'inline-flex';
-            replayBtn.textContent = '⏹ Stop';
+            replayBtn.textContent = '⏹ Exit';
         }
     }
 

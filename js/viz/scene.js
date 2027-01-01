@@ -713,6 +713,29 @@ export class WumpusViz {
     }
 
     /**
+     * Immediately cancel any in-flight move, arrow, camera, or event animations
+     * (used when scrubbing/stepping between specific turns in Replay mode).
+     */
+    cancelAnimations() {
+        this.cameraAnimation = null;
+        if (this.markers) {
+            this.markers.activeMoveAnimation = null;
+            this.markers.activeArrowAnimation = null;
+            if (this.markers.arrowMesh) this.markers.arrowMesh.visible = false;
+            this.markers.resetEventTransforms();
+        }
+        if (this.firstPerson) {
+            this.firstPerson._walkAnim = null;
+            this.firstPerson._arrowFlightAnim = null;
+            this.firstPerson._pendingModeAfterFlight = null;
+            this.firstPerson._clearEventAnim();
+            if (this.isFirstPerson) {
+                this.firstPerson.setMode('move', []);
+            }
+        }
+    }
+
+    /**
      * Play dramatic event animation in either First-Person or Normal 3D view.
      * type: 'pit_fall' | 'bat_snatch' | 'wumpus_eat' | 'wumpus_killed'
      */
