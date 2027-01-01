@@ -576,14 +576,22 @@ canvas#c {
 }
 
 .btn-replay-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 26px;
+    padding: 0;
     background: #1e293b;
     color: #e0f2fe;
     border: 1px solid #38bdf8;
     border-radius: 6px;
-    padding: 4px 9px;
-    font-size: 12px;
-    font-weight: 700;
     line-height: 1;
+}
+
+.btn-replay-nav svg {
+    display: block;
+    flex-shrink: 0;
 }
 
 .btn-replay-nav:hover:not(:disabled) {

@@ -120,9 +120,15 @@ export class HUD {
                     <span class="end-banner-sub" id="end-banner-sub"></span>
                 </div>
                 <div class="replay-scrubber-bar" id="replay-scrubber-bar" style="display:none;">
-                    <button class="btn btn-replay-nav" id="btn-replay-prev" title="Previous Move">⏮</button>
-                    <button class="btn btn-replay-nav" id="btn-replay-play" title="Pause / Play">⏸</button>
-                    <button class="btn btn-replay-nav" id="btn-replay-next" title="Next Move">⏭</button>
+                    <button class="btn btn-replay-nav" id="btn-replay-prev" title="Previous Move" aria-label="Previous Move">
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="2.5" y="3" width="2.2" height="10" rx="0.5"/><polygon points="13.5,3 5.8,8 13.5,13"/></svg>
+                    </button>
+                    <button class="btn btn-replay-nav" id="btn-replay-play" title="Pause / Play" aria-label="Pause or Play">
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3" width="3" height="10" rx="0.6"/><rect x="9.5" y="3" width="3" height="10" rx="0.6"/></svg>
+                    </button>
+                    <button class="btn btn-replay-nav" id="btn-replay-next" title="Next Move" aria-label="Next Move">
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><polygon points="2.5,3 10.2,8 2.5,13"/><rect x="11.3" y="3" width="2.2" height="10" rx="0.5"/></svg>
+                    </button>
                     <input type="range" class="replay-slider" id="replay-slider" min="0" max="1" step="1" value="0" title="Scrub to specific move">
                 </div>
                 <div class="end-banner-actions">
@@ -646,7 +652,9 @@ export class HUD {
         if (btnPrev) btnPrev.disabled = step <= 0;
         if (btnNext) btnNext.disabled = step >= total;
         if (btnPlay) {
-            btnPlay.textContent = isPlaying ? '⏸' : '▶';
+            btnPlay.innerHTML = isPlaying
+                ? '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3" width="3" height="10" rx="0.6"/><rect x="9.5" y="3" width="3" height="10" rx="0.6"/></svg>'
+                : '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><polygon points="4,2.8 13.2,8 4,13.2"/></svg>';
             btnPlay.title = isPlaying ? 'Pause Replay' : (step >= total ? 'Restart Replay' : 'Resume Replay');
         }
         if (slider) {

@@ -396,7 +396,7 @@ class App {
             if (!this.isReplaying || this.replayPaused) return;
             if (this.replayStep >= rec.history.length) {
                 this.replayPaused = true;
-                this.terminal.print('<b>🔁 Replay complete — use ⏮ / ⏭ or the slider to inspect any move.</b>');
+                this.terminal.print('<b>🔁 Replay complete — use Prev / Next or the slider to inspect any move.</b>');
                 this.hud.showReplayBanner(this.replayStep, rec.history.length, {
                     isPlaying: false,
                     stepSummary: 'Finished'
