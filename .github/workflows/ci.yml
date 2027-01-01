@@ -22,11 +22,17 @@ jobs:
       - name: Run unit, parser, 3D scene, and static asset integrity tests
         run: npm test
 
-      - name: Setup Firefox & geckodriver
+      - name: Setup Firefox
         uses: browser-actions/setup-firefox@v1
 
-      - name: Setup geckodriver
-        uses: browser-actions/setup-geckodriver@v1
+      - name: Ensure geckodriver is installed
+        run: |
+          if ! command -v geckodriver >/dev/null 2>&1; then
+            curl -fsSL https://github.com/mozilla/geckodriver/releases/download/v0.35.0/geckodriver-v0.35.0-linux64.tar.gz | sudo tar -xz -C /usr/local/bin
+            sudo chmod +x /usr/local/bin/geckodriver
+          fi
+          firefox --version
+          geckodriver --version
 
       - name: Run headless Firefox E2E suite
         run: npm run test:e2e
