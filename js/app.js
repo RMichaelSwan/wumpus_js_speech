@@ -348,21 +348,6 @@ class App {
                 moveRes = this.executeMove(entry.target, { fromReplay: true });
             } else if (entry.action === 'shoot') {
                 shootRes = this.executeShoot(entry.target, { fromReplay: true });
-                const aimedStr = entry.target.join(', ');
-                const actualRooms = (shootRes && shootRes.flightPath && shootRes.flightPath.length > 1)
-                    ? shootRes.flightPath.slice(1)
-                    : [];
-                const actualStr = actualRooms.join(', ');
-                if (actualRooms.length > 0 && actualStr !== aimedStr) {
-                    const highlightedActual = actualRooms
-                        .map((r, i) => (r !== entry.target[i]
-                            ? `<span style="color:#ff5252;font-weight:700;">${r}</span>`
-                            : String(r)))
-                        .join(', ');
-                    this.terminal.print(`🔁 Shoot → aimed [${aimedStr}] (arrow flew → [${highlightedActual}])`, 'user-command');
-                } else {
-                    this.terminal.print(`🔁 Shoot → [${aimedStr}]`, 'user-command');
-                }
             }
             // Give animations & camera focus time to finish (extra time after Super Bat teleport or multi-room arrow flight!)
             const baseDelayMs = this.viz.isFirstPerson ? 2650 : 1850;
@@ -681,6 +666,26 @@ class App {
         if (res.result === ActionResult.TOO_CROOKED) {
             this.terminal.print("Arrows aren't that crooked - try another room.");
             return;
+        }
+
+        // Print shoot path cleanly before outcome text (with red-highlighted deflected rooms in Replay / Cheat Mode / Game Over)
+        const aimedRooms = roomList.map(Number).filter(r => !isNaN(r) && r > 0);
+        const aimedStr = aimedRooms.join(', ');
+        const actualRooms = (res.flightPath && res.flightPath.length > 1) ? res.flightPath.slice(1) : [];
+        const actualStr = actualRooms.join(', ');
+        const showActualPath = options.fromReplay
+            || this.viz.difficulty.getMode() === 'tutorial'
+            || this.game.status !== GameStatus.PLAYING;
+        const prefix = options.fromReplay ? '🔁 Shoot' : '🏹 Shoot';
+        if (showActualPath && actualRooms.length > 0 && actualStr !== aimedStr) {
+            const highlightedActual = actualRooms
+                .map((r, i) => (r !== aimedRooms[i]
+                    ? `<span style="color:#ff5252;font-weight:700;">${r}</span>`
+                    : String(r)))
+                .join(', ');
+            this.terminal.print(`${prefix} → aimed [${aimedStr}] (arrow flew → [${highlightedActual}])`, 'user-command');
+        } else {
+            this.terminal.print(`${prefix} → [${aimedStr}]`, 'user-command');
         }
 
         // Play bow twang + arrow swish right as the shot launches
