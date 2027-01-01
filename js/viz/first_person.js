@@ -986,12 +986,15 @@ export class FirstPersonCave {
 
     /**
      * Follow the arrow in 3rd-person chase view from room to room along its entire flightPath!
+     * Step 0 shows the hunter firing the arrow from their bow; subsequent rooms show the arrow
+     * entering FROM the previous room's archway and curving smoothly toward the next target archway!
      */
     animateArrowFlight(flightPath, onComplete) {
         if (!this.active || !flightPath || flightPath.length < 2) {
             if (onComplete) onComplete();
             return;
         }
+        this._clearEventAnim();
         this._pendingModeAfterFlight = 'move';
         this.mode = 'shoot';
         this.chaseArrow.visible = true;
@@ -1004,7 +1007,9 @@ export class FirstPersonCave {
             endYaw: this.currentYaw,
             startTime: performance.now(),
             turnDuration: 0,
-            flightDuration: 460,
+            flightDuration: 680,
+            curve: null,
+            shooterMesh: null,
             onComplete
         };
         this._prepareArrowFlightStep(0);
@@ -1013,31 +1018,93 @@ export class FirstPersonCave {
     _prepareArrowFlightStep(stepIdx) {
         const anim = this._arrowFlightAnim;
         if (!anim) return;
+
+        // Clean up shooter figure from step 0 when advancing to step 1+
+        if (anim.shooterMesh) {
+            this.eventGroup.remove(anim.shooterMesh);
+            anim.shooterMesh = null;
+        }
+
         const fromRoom = anim.flightPath[stepIdx];
         const toRoom = anim.flightPath[stepIdx + 1];
+        anim.stepIdx = stepIdx;
 
-        // Rebuild chamber at fromRoom in shoot mode so the camera follows the arrow into each room!
+        // Rebuild chamber at fromRoom in shoot mode (hides room numbers as '?' in Hard Mode for stepIdx >= 1)
         this._shootPath = stepIdx === 0 ? [] : [fromRoom];
         this.rebuildRoom();
 
-        const opt = this._currentOptions.find(o => o.roomId === toRoom);
-        let tunnelAngle = this.currentYaw;
-        if (opt) {
-            tunnelAngle = opt.angle;
-        } else if (this._lastMapData) {
-            tunnelAngle = this._computeDirectionFromMap(fromRoom, toRoom, this._lastMapData, false).angle;
+        const getAngleFor = (targetId) => {
+            const opt = this._currentOptions.find(o => o.roomId === targetId);
+            if (opt) return opt.angle;
+            if (this._lastMapData) {
+                return this._computeDirectionFromMap(fromRoom, targetId, this._lastMapData, false).angle;
+            }
+            return this.currentYaw;
+        };
+
+        const exitAngle = getAngleFor(toRoom);
+        const exitPt = new THREE.Vector3(
+            Math.sin(exitAngle) * (this._chamberR - 3),
+            9.4,
+            -Math.cos(exitAngle) * (this._chamberR - 3)
+        );
+
+        if (stepIdx === 0) {
+            // Step 0: Show the 3rd-person hunter drawing and firing the arrow toward exitAngle!
+            const deltaYaw = this._normalizeAngle(exitAngle - this.currentYaw);
+            this.targetYaw = this.currentYaw + deltaYaw;
+            const absDelta = Math.abs(deltaYaw);
+            anim.startYaw = this.currentYaw;
+            anim.endYaw = this.targetYaw;
+            anim.turnDuration = absDelta > 0.16
+                ? Math.round(Math.min(520, 180 + (absDelta / Math.PI) * 340))
+                : 0;
+            anim.flightDuration = 680;
+
+            const floorY = this._floorHeightFn(0, 0);
+            const shooter = this._createMiniHunter(false);
+            // Add a small bow in the shooter's hands pointing forward
+            const miniBow = new THREE.Mesh(
+                new THREE.TorusGeometry(1.4, 0.12, 6, 14, Math.PI),
+                new THREE.MeshStandardMaterial({ color: 0x7c3f12, roughness: 0.8 })
+            );
+            miniBow.rotation.y = Math.PI / 2;
+            miniBow.rotation.z = -Math.PI / 2;
+            miniBow.position.set(0.7, 3.6, -1.6);
+            shooter.add(miniBow);
+
+            const sx = -Math.sin(exitAngle) * 5.0;
+            const sz = Math.cos(exitAngle) * 5.0;
+            shooter.position.set(sx, floorY + 0.3, sz);
+            shooter.rotation.y = -exitAngle;
+            this.eventGroup.add(shooter);
+            anim.shooterMesh = shooter;
+
+            const startPt = new THREE.Vector3(
+                -Math.sin(exitAngle) * 1.5,
+                floorY + 4.4,
+                Math.cos(exitAngle) * 1.5
+            );
+            const midPt = startPt.clone().lerp(exitPt, 0.5);
+            midPt.y = 8.4;
+            anim.curve = new THREE.QuadraticBezierCurve3(startPt, midPt, exitPt);
+        } else {
+            // Step 1+: Arrow enters FROM the previous room's archway and curves smoothly toward exitAngle!
+            const prevRoom = anim.flightPath[stepIdx - 1];
+            const entryAngle = getAngleFor(prevRoom);
+            const entryPt = new THREE.Vector3(
+                Math.sin(entryAngle) * (this._chamberR - 5),
+                9.4,
+                -Math.cos(entryAngle) * (this._chamberR - 5)
+            );
+            const centerCtrl = new THREE.Vector3(0, 9.8, 0);
+            anim.curve = new THREE.QuadraticBezierCurve3(entryPt, centerCtrl, exitPt);
+            anim.turnDuration = 0;
+            anim.flightDuration = 820;
+            this.currentYaw = exitAngle;
+            this.targetYaw = exitAngle;
         }
 
-        const deltaYaw = this._normalizeAngle(tunnelAngle - this.currentYaw);
-        this.targetYaw = this.currentYaw + deltaYaw;
-
-        const absDelta = Math.abs(deltaYaw);
-        anim.stepIdx = stepIdx;
-        anim.startYaw = this.currentYaw;
-        anim.endYaw = this.targetYaw;
-        anim.turnDuration = absDelta > 0.16
-            ? Math.round(Math.min(560, 180 + (absDelta / Math.PI) * 380))
-            : 0;
         anim.startTime = performance.now();
     }
 
@@ -1188,8 +1255,13 @@ export class FirstPersonCave {
             }
 
             // Tilted numbered directional arrow mounted cleanly above the archway
+            // In live Hard Mode arrow playback (not replay), mask room numbers beyond the adjacent room as '?'
+            const maskAsQuestion = Boolean(
+                this._arrowFlightAnim && this.difficulty === 'hardest' && this._arrowFlightAnim.stepIdx >= 1
+            );
+            const displayRoomLabel = maskAsQuestion ? '?' : opt.roomId;
             const { group: arrowGroup, hitBox } = this._createNumberedArrowMesh(
-                opt.roomId,
+                displayRoomLabel,
                 angle,
                 opt.isViewOnly,
                 opt.isDecoy
@@ -1590,24 +1662,41 @@ export class FirstPersonCave {
             const anim = this._arrowFlightAnim;
             const elapsed = performance.now() - anim.startTime;
             if (anim.turnDuration > 0 && elapsed < anim.turnDuration) {
-                // Phase 1: Rotate to face the target tunnel before launching the arrow
+                // Phase 1 (Step 0): Rotate to face the target tunnel while hunter draws the bow
                 const turnT = Math.min(1, elapsed / anim.turnDuration);
                 const easeTurn = turnT < 0.5 ? 2 * turnT * turnT : 1 - Math.pow(-2 * turnT + 2, 2) / 2;
                 this.currentYaw = anim.startYaw + (anim.endYaw - anim.startYaw) * easeTurn;
-                arrowLaunchOffset = 0;
+                this._applyCameraPose(0, 0, 0, 0);
+                return;
             } else {
-                // Phase 2: Launch arrow down the tunnel
-                this.currentYaw = anim.endYaw;
+                // Phase 2: Fly arrow along curved Bezier trajectory with chase camera banking behind it!
                 const flightElapsed = elapsed - anim.turnDuration;
                 const rawT = Math.min(1, flightElapsed / anim.flightDuration);
-                arrowLaunchOffset = rawT * 40;
+                const arrowPos = anim.curve.getPoint(rawT);
+                const tangent = anim.curve.getTangent(rawT).normalize();
+                const yawAlongCurve = Math.atan2(tangent.x, -tangent.z);
+                this.currentYaw = yawAlongCurve;
+
+                this.chaseArrow.position.copy(arrowPos);
+                this.chaseArrow.rotation.set(-0.06, -yawAlongCurve, 0);
+
+                // Camera trails smoothly behind the curving arrow, looking ahead along its flight path
+                const camBack = 16.5;
+                const camPos = arrowPos.clone().addScaledVector(tangent, -camBack);
+                camPos.y = Math.max(5.5, arrowPos.y + 4.8);
+                this.camera.position.copy(camPos);
+                const lookPt = arrowPos.clone().addScaledVector(tangent, 18);
+                lookPt.y = Math.max(4.0, arrowPos.y - 1.2);
+                this.camera.lookAt(lookPt);
 
                 if (rawT >= 1) {
                     if (anim.stepIdx + 1 < anim.flightPath.length - 1) {
-                        // Advance chase camera to the next room along the arrow's path!
                         this._prepareArrowFlightStep(anim.stepIdx + 1);
-                        arrowLaunchOffset = 0;
                     } else {
+                        if (anim.shooterMesh) {
+                            this.eventGroup.remove(anim.shooterMesh);
+                            anim.shooterMesh = null;
+                        }
                         const cb = anim.onComplete;
                         const nextMode = this._pendingModeAfterFlight || 'move';
                         this._arrowFlightAnim = null;
@@ -1617,9 +1706,9 @@ export class FirstPersonCave {
                         this.chaseArrow.visible = (this.mode === 'shoot');
                         this.bowGroup.visible = (this.mode !== 'shoot');
                         if (cb) cb();
-                        return;
                     }
                 }
+                return;
             }
         } else {
             const diff = this.targetYaw - this.currentYaw;

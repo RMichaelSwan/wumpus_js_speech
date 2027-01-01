@@ -116,7 +116,8 @@ class App {
                     this.terminal.print('Difficulty set to: <b>HARDEST (Classic)</b> — log clears every turn.');
                     this.terminal.printStatus(this.game.getStatus());
                 } else {
-                    this.terminal.print(`Difficulty set to: ${mode.toUpperCase()}`);
+                    const label = mode === 'tutorial' ? 'CHEAT MODE' : mode.toUpperCase();
+                    this.terminal.print(`Difficulty set to: <b>${label}</b>`);
                 }
             },
             onThemeChange: (theme) => {
