@@ -601,16 +601,20 @@ class App {
             return;
         }
 
-        // Animate arrow trajectory, then play Wumpus-killed animation if hit
+        // Animate arrow trajectory, then play Wumpus-killed or Arrow-to-the-knee animation if hit
         if (res.flightPath && res.flightPath.length > 1) {
             this.viz.animateArrowShoot(res.flightPath, () => {
                 this.viz.updateState(this.game.getStatus());
                 if (res.result === ActionResult.WUMPUS_KILLED) {
                     this.viz.playEventAnimation('wumpus_killed');
+                } else if (res.result === ActionResult.SHOT_SELF) {
+                    this.viz.playEventAnimation('shot_self');
                 }
             });
         } else if (res.result === ActionResult.WUMPUS_KILLED) {
             this.viz.playEventAnimation('wumpus_killed');
+        } else if (res.result === ActionResult.SHOT_SELF) {
+            this.viz.playEventAnimation('shot_self');
         }
 
         // Play arrow swish

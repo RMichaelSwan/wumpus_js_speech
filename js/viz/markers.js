@@ -42,7 +42,8 @@ export class MarkerManager {
             pit_fall: 4800,
             bat_snatch: 1650,
             wumpus_eat: 1400,
-            wumpus_killed: 2700
+            wumpus_killed: 2700,
+            shot_self: 2200
         };
         const anim = {
             type,
@@ -108,7 +109,37 @@ export class MarkerManager {
             anim.fireworks = { points, velocities, mat };
         }
 
+        // For shot_self in orbital view, create a small arrow that lands in the player's knee!
+        if (type === 'shot_self' && this.playerMesh && this.playerMesh.userData && this.playerMesh.userData.figure) {
+            this._removeKneeArrow();
+            const arrowG = new THREE.Group();
+            const shaft = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.45, 0.45, 10, 6),
+                new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.6 })
+            );
+            shaft.rotation.x = Math.PI / 2;
+            const tip = new THREE.Mesh(
+                new THREE.ConeGeometry(1.1, 3.0, 6),
+                new THREE.MeshStandardMaterial({ color: 0x4b5563, metalness: 0.78, roughness: 0.3 })
+            );
+            tip.rotation.x = -Math.PI / 2;
+            tip.position.z = -6.0;
+            arrowG.add(shaft, tip);
+            // Position near knee height on the player figure
+            arrowG.position.set(2.5, 4.5, 22);
+            this.playerMesh.userData.figure.add(arrowG);
+            this._kneeArrow = arrowG;
+            anim.kneeArrow = arrowG;
+        }
+
         this.activeEventAnimation = anim;
+    }
+
+    _removeKneeArrow() {
+        if (this._kneeArrow && this._kneeArrow.parent) {
+            this._kneeArrow.parent.remove(this._kneeArrow);
+        }
+        this._kneeArrow = null;
     }
 
     _removeFireworks() {
@@ -123,6 +154,7 @@ export class MarkerManager {
     resetEventTransforms() {
         this.activeEventAnimation = null;
         this._removeFireworks();
+        this._removeKneeArrow();
         if (this.playerMesh && this.playerMesh.userData && this.playerMesh.userData.figure) {
             const fig = this.playerMesh.userData.figure;
             fig.scale.setScalar(1);
@@ -956,6 +988,30 @@ export class MarkerManager {
                         fw.mat.opacity = Math.max(0, 1 - Math.pow(bt, 1.7));
                         fw.mat.size = 6.2 - bt * 2.5;
                     }
+                }
+            } else if (ev.type === 'shot_self' && fig) {
+                // Phase 1 (0..0.25): Arrow zips into player's knee
+                // Phase 2 (0.25..0.6): Player crouches down holding the knee
+                // Phase 3 (0.6..1.0): Player falls over flat onto the node!
+                if (t < 0.25) {
+                    const ft = t / 0.25;
+                    if (ev.kneeArrow) {
+                        ev.kneeArrow.position.set(2.5, 4.5, 22 - ft * 16.5);
+                    }
+                } else if (t < 0.6) {
+                    if (ev.kneeArrow) ev.kneeArrow.position.set(2.5, 4.5, 5.5);
+                    const ct = (t - 0.25) / 0.35;
+                    const easeC = ct < 0.5 ? 2 * ct * ct : 1 - Math.pow(-2 * ct + 2, 2) / 2;
+                    fig.scale.set(1 + easeC * 0.14, 1 - easeC * 0.38, 1 + easeC * 0.14);
+                    fig.position.z = -easeC * 4.5;
+                    fig.rotation.z = Math.sin(ct * Math.PI * 5) * 0.16;
+                } else {
+                    if (ev.kneeArrow) ev.kneeArrow.position.set(2.5, 4.5, 5.5);
+                    const fallT = (t - 0.6) / 0.4;
+                    const easeF = fallT * fallT;
+                    fig.scale.set(1.14, 0.68, 1.14);
+                    fig.rotation.z = easeF * (Math.PI * 0.5);
+                    fig.position.z = -4.5 - easeF * 3.0;
                 }
             }
         }

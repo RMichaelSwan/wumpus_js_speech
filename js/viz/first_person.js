@@ -1392,6 +1392,18 @@ export class FirstPersonCave {
             this.eventGroup.add(fireworks.group);
 
             this._eventAnim = { type, wumpus, arrow, fireworks, floorY, startTime: performance.now(), duration: 2850 };
+        } else if (type === 'shot_self') {
+            // 3rd-person "arrow to the knee": arrow lands in hunter's knee -> crouches down -> falls over!
+            const hunter = this._createMiniHunter(true);
+            hunter.position.set(0, floorY + 0.5, -6);
+            this.eventGroup.add(hunter);
+
+            const arrow = this._createChaseArrow();
+            arrow.scale.setScalar(0.42);
+            arrow.position.set(0.65, floorY + 1.8, 16);
+            this.eventGroup.add(arrow);
+
+            this._eventAnim = { type, hunter, arrow, stuckToKnee: false, floorY, startTime: performance.now(), duration: 2300 };
         }
     }
 
@@ -1718,6 +1730,38 @@ export class FirstPersonCave {
                 }
                 this.camera.position.set(0, ev.floorY + 13, 27);
                 this.camera.lookAt(0, ev.floorY + 8, -14);
+            } else if (ev.type === 'shot_self') {
+                // Phase 1 (0..0.26): Arrow zips into the hunter's right knee
+                // Phase 2 (0.26..0.62): Hunter crouches down clutching the knee with arrow sticking out
+                // Phase 3 (0.62..1.0): Hunter topples over flat onto the cavern floor!
+                if (rawT < 0.26) {
+                    const ft = rawT / 0.26;
+                    ev.arrow.position.set(0.65, ev.floorY + 1.8, 16 - ft * 20.5);
+                } else {
+                    if (!ev.stuckToKnee) {
+                        ev.stuckToKnee = true;
+                        // Attach arrow directly to hunter's knee so it moves as they crouch & fall over
+                        this.eventGroup.remove(ev.arrow);
+                        ev.arrow.position.set(0.65, 1.35, 1.9);
+                        ev.arrow.rotation.set(0.18, 0.15, 0);
+                        ev.hunter.add(ev.arrow);
+                    }
+                    if (rawT < 0.62) {
+                        const ct = (rawT - 0.26) / 0.36;
+                        const easeC = ct < 0.5 ? 2 * ct * ct : 1 - Math.pow(-2 * ct + 2, 2) / 2;
+                        ev.hunter.scale.set(1 + easeC * 0.12, 1 - easeC * 0.38, 1 + easeC * 0.12);
+                        ev.hunter.position.y = ev.floorY + 0.5 - easeC * 0.3;
+                        ev.hunter.rotation.z = Math.sin(ct * Math.PI * 5) * 0.14;
+                    } else {
+                        const fallT = (rawT - 0.62) / 0.38;
+                        const easeF = fallT * fallT;
+                        ev.hunter.scale.set(1.12, 0.68, 1.12);
+                        ev.hunter.rotation.z = easeF * (Math.PI * 0.5);
+                        ev.hunter.position.y = ev.floorY + 0.2 + easeF * 0.8;
+                    }
+                }
+                this.camera.position.set(5, ev.floorY + 8.5, 11);
+                this.camera.lookAt(0, ev.floorY + 2.8, -6);
             }
             return;
         }
