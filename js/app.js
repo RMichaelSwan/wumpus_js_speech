@@ -289,16 +289,20 @@ class App {
             idx++;
             this.hud.showReplayBanner(idx, rec.history.length);
             let moveRes = null;
+            let shootRes = null;
             if (entry.action === 'move') {
                 this.terminal.print(`🔁 Move → Room ${entry.target}`, 'user-command');
                 moveRes = this.executeMove(entry.target, { fromReplay: true });
             } else if (entry.action === 'shoot') {
                 this.terminal.print(`🔁 Shoot → [${entry.target.join(', ')}]`, 'user-command');
-                this.executeShoot(entry.target, { fromReplay: true });
+                shootRes = this.executeShoot(entry.target, { fromReplay: true });
             }
-            // Give animations & camera focus time to finish (extra time after a Super Bat teleport!)
+            // Give animations & camera focus time to finish (extra time after Super Bat teleport or multi-room FP arrow flight!)
             const baseDelayMs = this.viz.isFirstPerson ? 2650 : 1850;
-            const extraDelayMs = (moveRes && moveRes.batsInvolved) ? 950 : 0;
+            let extraDelayMs = (moveRes && moveRes.batsInvolved) ? 950 : 0;
+            if (this.viz.isFirstPerson && shootRes && shootRes.flightPath && shootRes.flightPath.length > 2) {
+                extraDelayMs += (shootRes.flightPath.length - 2) * 1050;
+            }
             this._replayTimer = setTimeout(stepNext, baseDelayMs + extraDelayMs);
         };
 
@@ -428,20 +432,21 @@ class App {
 
     _playSenseEffects(status, startDelayMs = 420) {
         if (!status) return;
+        const skipVoice = this.isReplaying;
         let delay = startDelayMs;
         if (status.nearPit) {
             setTimeout(() => this.sfx.playSenseDraft(), delay);
-            setTimeout(() => this.sfx.playWarningClip('draft'), delay + 900);
-            delay += 2100;
+            if (!skipVoice) setTimeout(() => this.sfx.playWarningClip('draft'), delay + 900);
+            delay += skipVoice ? 750 : 2100;
         }
         if (status.nearBats) {
             setTimeout(() => this.sfx.playSenseBats(), delay);
-            setTimeout(() => this.sfx.playWarningClip('bats'), delay + 420);
-            delay += 1500;
+            if (!skipVoice) setTimeout(() => this.sfx.playWarningClip('bats'), delay + 420);
+            delay += skipVoice ? 650 : 1500;
         }
         if (status.nearWumpus) {
             setTimeout(() => this.sfx.playSenseWumpus(), delay);
-            setTimeout(() => this.sfx.playWarningClip('wumpus'), delay + 520);
+            if (!skipVoice) setTimeout(() => this.sfx.playWarningClip('wumpus'), delay + 520);
         }
     }
 
@@ -566,14 +571,18 @@ class App {
         if (res.result === ActionResult.WUMPUS_KILLED) {
             setTimeout(() => this.sfx.playWumpusKilled(), 320);
             setTimeout(() => this.sfx.playVictoryFanfare(), 1650);
-            setTimeout(() => this.sfx.playWarningClip('woohoo'), 2950);
+            if (!options.fromReplay) {
+                setTimeout(() => this.sfx.playWarningClip('woohoo'), 2950);
+            }
             this.terminal.printResult(`AHA! You got the wumpus!\nHEE HEE HEE - The wumpus'll getcha next time!!\nYou got a score of ${res.score}`, true);
             if (!options.fromReplay) {
                 this._saveLastGameRecord('YOU WIN! 🎉', `Wumpus slain! Score: ${res.score}`, 'win');
             }
         } else if (res.result === ActionResult.SHOT_SELF) {
             setTimeout(() => this.sfx.playShotSelf(), 300);
-            setTimeout(() => this.sfx.playWarningClip('shouldHaveKnown'), 1520);
+            if (!options.fromReplay) {
+                setTimeout(() => this.sfx.playWarningClip('shouldHaveKnown'), 1520);
+            }
             this.terminal.printResult('LOOK OUT! Thunk! You shot yourself! HA HA HA - You lose!');
             if (!options.fromReplay) {
                 this._saveLastGameRecord('GAME OVER 💀', 'You shot yourself with your own arrow!', 'lose');
@@ -602,6 +611,7 @@ class App {
         this.hud.updateStats(this.game.getStatus());
         this.hud.setMode('move');
         this.context.waitingFor = 'action';
+        return res;
     }
 }
 

@@ -893,6 +893,11 @@ export class FirstPersonCave {
     }
 
     setMode(mode, shootPath = []) {
+        // Keep 3rd-person chase-arrow view active while an arrow flight animation is in progress
+        if (this._arrowFlightAnim && mode !== 'shoot') {
+            this._pendingModeAfterFlight = mode;
+            return;
+        }
         this.mode = mode === 'shoot' ? 'shoot' : 'move';
         this._shootPath = [...shootPath];
         this.chaseArrow.visible = (this.mode === 'shoot');
@@ -978,31 +983,61 @@ export class FirstPersonCave {
         };
     }
 
+    /**
+     * Follow the arrow in 3rd-person chase view from room to room along its entire flightPath!
+     */
     animateArrowFlight(flightPath, onComplete) {
         if (!this.active || !flightPath || flightPath.length < 2) {
             if (onComplete) onComplete();
             return;
         }
-        const firstTarget = flightPath[1];
-        const opt = this._currentOptions.find(o => o.roomId === firstTarget);
-        const tunnelAngle = opt ? opt.angle : this.currentYaw;
+        this._pendingModeAfterFlight = 'move';
+        this.mode = 'shoot';
+        this.chaseArrow.visible = true;
+        this.bowGroup.visible = false;
+
+        this._arrowFlightAnim = {
+            flightPath: [...flightPath],
+            stepIdx: 0,
+            startYaw: this.currentYaw,
+            endYaw: this.currentYaw,
+            startTime: performance.now(),
+            turnDuration: 0,
+            flightDuration: 460,
+            onComplete
+        };
+        this._prepareArrowFlightStep(0);
+    }
+
+    _prepareArrowFlightStep(stepIdx) {
+        const anim = this._arrowFlightAnim;
+        if (!anim) return;
+        const fromRoom = anim.flightPath[stepIdx];
+        const toRoom = anim.flightPath[stepIdx + 1];
+
+        // Rebuild chamber at fromRoom in shoot mode so the camera follows the arrow into each room!
+        this._shootPath = stepIdx === 0 ? [] : [fromRoom];
+        this.rebuildRoom();
+
+        const opt = this._currentOptions.find(o => o.roomId === toRoom);
+        let tunnelAngle = this.currentYaw;
+        if (opt) {
+            tunnelAngle = opt.angle;
+        } else if (this._lastMapData) {
+            tunnelAngle = this._computeDirectionFromMap(fromRoom, toRoom, this._lastMapData, false).angle;
+        }
+
         const deltaYaw = this._normalizeAngle(tunnelAngle - this.currentYaw);
         this.targetYaw = this.currentYaw + deltaYaw;
 
         const absDelta = Math.abs(deltaYaw);
-        const turnDuration = absDelta > 0.18
-            ? Math.round(Math.min(680, 200 + (absDelta / Math.PI) * 480))
+        anim.stepIdx = stepIdx;
+        anim.startYaw = this.currentYaw;
+        anim.endYaw = this.targetYaw;
+        anim.turnDuration = absDelta > 0.16
+            ? Math.round(Math.min(560, 180 + (absDelta / Math.PI) * 380))
             : 0;
-        const flightDuration = 420;
-
-        this._arrowFlightAnim = {
-            startYaw: this.currentYaw,
-            endYaw: this.targetYaw,
-            startTime: performance.now(),
-            turnDuration,
-            flightDuration,
-            onComplete
-        };
+        anim.startTime = performance.now();
     }
 
     updateState(status, mapData) {
@@ -1539,10 +1574,22 @@ export class FirstPersonCave {
                 arrowLaunchOffset = rawT * 40;
 
                 if (rawT >= 1) {
-                    const cb = anim.onComplete;
-                    this._arrowFlightAnim = null;
-                    if (cb) cb();
-                    return;
+                    if (anim.stepIdx + 1 < anim.flightPath.length - 1) {
+                        // Advance chase camera to the next room along the arrow's path!
+                        this._prepareArrowFlightStep(anim.stepIdx + 1);
+                        arrowLaunchOffset = 0;
+                    } else {
+                        const cb = anim.onComplete;
+                        const nextMode = this._pendingModeAfterFlight || 'move';
+                        this._arrowFlightAnim = null;
+                        this._pendingModeAfterFlight = null;
+                        this.mode = nextMode;
+                        this._shootPath = [];
+                        this.chaseArrow.visible = (this.mode === 'shoot');
+                        this.bowGroup.visible = (this.mode !== 'shoot');
+                        if (cb) cb();
+                        return;
+                    }
                 }
             }
         } else {
