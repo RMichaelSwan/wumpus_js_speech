@@ -213,43 +213,95 @@ export class SoundFX {
     }
 
     /**
-     * Bottomless pit: classic Looney Tunes descending whistle + thud
+     * Bottomless pit: slow Doppler fading "ahhhhhhhh" scream + descending whistle + distant thud
      */
     playPit() {
         const ctx = this._ensureContext();
         if (!ctx) return;
         const now = ctx.currentTime;
+        const fallDur = 4.2;
 
+        // 1. Doppler fading "AHHHHHHHHH..." vocal scream (sawtooth + vibrato through dual vowel formants)
+        const voiceOsc = ctx.createOscillator();
+        voiceOsc.type = 'sawtooth';
+        voiceOsc.frequency.setValueAtTime(510, now);
+        voiceOsc.frequency.exponentialRampToValueAtTime(135, now + fallDur);
+
+        const vibOsc = ctx.createOscillator();
+        const vibGain = ctx.createGain();
+        vibOsc.frequency.setValueAtTime(6.8, now);
+        vibGain.gain.setValueAtTime(14, now);
+        vibGain.gain.exponentialRampToValueAtTime(3, now + fallDur);
+        vibOsc.connect(vibGain);
+        vibGain.connect(voiceOsc.frequency);
+
+        // Open "AAAHHH" vowel formants sweeping lower with Doppler distance
+        const f1 = ctx.createBiquadFilter();
+        f1.type = 'bandpass';
+        f1.frequency.setValueAtTime(780, now);
+        f1.frequency.exponentialRampToValueAtTime(360, now + fallDur);
+        f1.Q.setValueAtTime(4.2, now);
+
+        const f2 = ctx.createBiquadFilter();
+        f2.type = 'bandpass';
+        f2.frequency.setValueAtTime(1280, now);
+        f2.frequency.exponentialRampToValueAtTime(620, now + fallDur);
+        f2.Q.setValueAtTime(5.0, now);
+
+        // Distance lowpass muffling as hunter falls deeper into the chasm
+        const distLp = ctx.createBiquadFilter();
+        distLp.type = 'lowpass';
+        distLp.frequency.setValueAtTime(2400, now);
+        distLp.frequency.exponentialRampToValueAtTime(420, now + fallDur);
+
+        const voiceGain = ctx.createGain();
+        voiceGain.gain.setValueAtTime(0.001, now);
+        voiceGain.gain.linearRampToValueAtTime(0.28, now + 0.12);
+        voiceGain.gain.exponentialRampToValueAtTime(0.09, now + 1.8);
+        voiceGain.gain.exponentialRampToValueAtTime(0.001, now + fallDur);
+
+        voiceOsc.connect(f1);
+        voiceOsc.connect(f2);
+        f1.connect(distLp);
+        f2.connect(distLp);
+        distLp.connect(voiceGain);
+        voiceGain.connect(this._out());
+
+        voiceOsc.start(now);
+        vibOsc.start(now);
+        voiceOsc.stop(now + fallDur + 0.05);
+        vibOsc.stop(now + fallDur + 0.05);
+
+        // 2. Classic subtle Looney Tunes descending whistle layered softly behind the scream
         const osc = ctx.createOscillator();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(1450, now);
-        osc.frequency.exponentialRampToValueAtTime(120, now + 1.05);
+        osc.frequency.setValueAtTime(1300, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 3.8);
 
         const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.2, now);
-        gain.gain.linearRampToValueAtTime(0.16, now + 0.8);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.08);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 3.85);
 
         osc.connect(gain);
         gain.connect(this._out());
         osc.start(now);
-        osc.stop(now + 1.1);
+        osc.stop(now + 3.9);
 
-        // Distant bottom thud
-        const thudT = now + 1.12;
+        // 3. Tiny distant bottom thud at the very end
+        const thudT = now + fallDur + 0.05;
         const thud = ctx.createOscillator();
         thud.type = 'square';
-        thud.frequency.setValueAtTime(110, thudT);
-        thud.frequency.exponentialRampToValueAtTime(35, thudT + 0.16);
+        thud.frequency.setValueAtTime(95, thudT);
+        thud.frequency.exponentialRampToValueAtTime(32, thudT + 0.18);
 
         const tGain = ctx.createGain();
-        tGain.gain.setValueAtTime(0.22, thudT);
-        tGain.gain.exponentialRampToValueAtTime(0.001, thudT + 0.18);
+        tGain.gain.setValueAtTime(0.14, thudT);
+        tGain.gain.exponentialRampToValueAtTime(0.001, thudT + 0.2);
 
         thud.connect(tGain);
         tGain.connect(this._out());
         thud.start(thudT);
-        thud.stop(thudT + 0.2);
+        thud.stop(thudT + 0.22);
     }
 
     _makeDistortionCurve(amount = 45) {

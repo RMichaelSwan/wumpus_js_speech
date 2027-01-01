@@ -38,11 +38,28 @@ export class MarkerManager {
      * 'pit_fall' | 'bat_snatch' | 'wumpus_eat' | 'wumpus_killed'
      */
     playEventAnimation(type) {
-        this.activeEventAnimation = {
+        const durationMap = {
+            pit_fall: 4800,
+            bat_snatch: 1350,
+            wumpus_eat: 1400,
+            wumpus_killed: 1350
+        };
+        const anim = {
             type,
             startTime: performance.now(),
-            duration: type === 'bat_snatch' ? 950 : 1250
+            duration: durationMap[type] || 1300
         };
+
+        // For bat_snatch in orbital view, summon a purple bat to physically swoop down and carry the player!
+        if (type === 'bat_snatch' && this.batMeshes.length > 0 && this.playerMesh) {
+            const bat = this.batMeshes[0];
+            anim.bat = bat;
+            anim.batWasVisible = bat.visible;
+            anim.batOrigPos = bat.position.clone();
+            anim.batOrigQuat = bat.quaternion.clone();
+            bat.visible = true;
+        }
+        this.activeEventAnimation = anim;
     }
 
     resetEventTransforms() {
@@ -771,7 +788,7 @@ export class MarkerManager {
             }
         }
 
-        // Dramatic 3D board event animations (pit fall, bat snatch, wumpus eat, wumpus killed)
+        // Dramatic 3D board event animations (pit fall, bat pickup, wumpus jump-smash, wumpus killed)
         if (this.activeEventAnimation) {
             const ev = this.activeEventAnimation;
             const t = Math.min(1, (now - ev.startTime) / ev.duration);
@@ -779,26 +796,77 @@ export class MarkerManager {
             const wInner = this.wumpusMesh ? this.wumpusMesh.children[0] : null;
 
             if (ev.type === 'pit_fall' && fig) {
-                fig.rotation.z = t * Math.PI * 6;
-                fig.position.z = -t * 24;
-                fig.scale.setScalar(Math.max(0.02, 1 - t * 0.96));
+                // Slow 4x spiral down into the pit black hole and shrink away
+                fig.rotation.z = t * Math.PI * 10;
+                fig.position.z = -t * 28;
+                fig.scale.setScalar(Math.max(0.015, 1 - t * 0.96));
             } else if (ev.type === 'bat_snatch' && fig) {
-                const lift = Math.sin(t * Math.PI) * 34;
-                fig.position.z = lift;
-                fig.rotation.z = Math.sin(t * Math.PI * 4) * 0.45;
+                // Purple bat physically swoops down onto the player, grabs them, lifts them high, and drops them!
+                const pPos = this.playerMesh.position.clone();
+                const pNorm = pPos.clone().normalize();
+                const bat = ev.bat;
+                if (t < 0.3) {
+                    // Bat swoops in from high above onto the player
+                    const st = t / 0.3;
+                    if (bat) {
+                        const swoopPos = pPos.clone().addScaledVector(pNorm, 52 * (1 - st) + 12);
+                        this.orientOutward(bat, swoopPos, 0);
+                    }
+                } else if (t < 0.85) {
+                    // Bat grabs player and carries them high in an arc, flapping furiously!
+                    const ct = (t - 0.3) / 0.55;
+                    const lift = Math.sin(ct * Math.PI) * 42;
+                    fig.position.z = lift;
+                    fig.rotation.z = Math.sin(ct * Math.PI * 4) * 0.35;
+                    if (bat) {
+                        const carryPos = pPos.clone().addScaledVector(pNorm, lift + 14);
+                        this.orientOutward(bat, carryPos, 0);
+                    }
+                } else {
+                    // Bat releases and flies upward away
+                    const ft = (t - 0.85) / 0.15;
+                    fig.position.z = 0;
+                    fig.rotation.z = 0;
+                    if (bat) {
+                        const exitPos = pPos.clone().addScaledVector(pNorm, 14 + ft * 55);
+                        this.orientOutward(bat, exitPos, 0);
+                    }
+                }
                 if (t >= 1) {
                     fig.position.z = 0;
                     fig.rotation.z = 0;
+                    if (bat) {
+                        bat.position.copy(ev.batOrigPos);
+                        bat.quaternion.copy(ev.batOrigQuat);
+                        bat.visible = ev.batWasVisible;
+                    }
                     this.activeEventAnimation = null;
                 }
             } else if (ev.type === 'wumpus_eat') {
+                // Wumpus leaps high into the air and slams down, smashing the player pancake-flat!
                 if (wInner) {
-                    wInner.scale.setScalar(1 + Math.sin(t * Math.PI) * 0.45);
-                    wInner.position.z = Math.sin(t * Math.PI) * 14;
+                    if (t < 0.45) {
+                        // Wind up & leap high above player
+                        const lt = t / 0.45;
+                        wInner.position.z = Math.sin(lt * Math.PI * 0.5) * 34;
+                        wInner.scale.setScalar(1 + lt * 0.25);
+                    } else if (t < 0.65) {
+                        // Slam straight down onto the player!
+                        const st = (t - 0.45) / 0.2;
+                        wInner.position.z = 34 * (1 - st);
+                        wInner.scale.set(1.25 + st * 0.2, 1.25 - st * 0.2, 1.25 + st * 0.2);
+                    } else {
+                        // Triumphant bounce settle
+                        const bt = (t - 0.65) / 0.35;
+                        wInner.position.z = Math.sin(bt * Math.PI) * 8;
+                        wInner.scale.setScalar(1.1);
+                    }
                 }
-                if (fig) {
-                    fig.rotation.z = t * Math.PI * 5;
-                    fig.scale.setScalar(Math.max(0.02, 1 - t * 0.96));
+                if (fig && t >= 0.58) {
+                    // Pancake-smash player completely flat along the node surface!
+                    const pt = Math.min(1, (t - 0.58) / 0.14);
+                    fig.scale.set(1 + pt * 0.9, Math.max(0.08, 1 - pt * 0.92), 1 + pt * 0.9);
+                    fig.position.z = -pt * 5;
                 }
             } else if (ev.type === 'wumpus_killed' && wInner) {
                 wInner.rotation.y = t * Math.PI * 4;

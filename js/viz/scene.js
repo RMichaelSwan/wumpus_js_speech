@@ -324,17 +324,17 @@ export class WumpusViz {
         addTracked(dom, 'pointermove', onPointerMove, { passive: true });
         addTracked(dom, 'pointerup', onPointerUp, { passive: true });
 
-        // Keyboard rotation in First-Person mode (Left/Right arrow keys and A/D)
+        // Keyboard room-snap selector in First-Person mode (Left/Right arrow keys and A/D)
         addTracked(window, 'keydown', (e) => {
             if (!this.isFirstPerson || !this.firstPerson) return;
             const tag = document.activeElement ? document.activeElement.tagName : '';
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
             if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
                 e.preventDefault();
-                this.firstPerson.rotateYaw(-0.35);
+                this.firstPerson.snapToAdjacentOption(-1);
             } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
                 e.preventDefault();
-                this.firstPerson.rotateYaw(0.35);
+                this.firstPerson.snapToAdjacentOption(1);
             }
         });
 

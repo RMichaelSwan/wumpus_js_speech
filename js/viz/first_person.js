@@ -711,18 +711,76 @@ export class FirstPersonCave {
     _createMiniEntity(type) {
         const g = new THREE.Group();
         if (type === 'wumpus') {
-            const body = new THREE.Mesh(
-                new THREE.DodecahedronGeometry(3.2, 0),
-                new THREE.MeshStandardMaterial({ color: 0x3a0c0c, emissive: 0x5c0e0e, emissiveIntensity: 0.8, flatShading: true })
-            );
-            body.position.y = 3.8;
+            // Scary hulking demonic Wumpus with curved horns, glowing red eyes, fangs, and claws
+            const hideMat = new THREE.MeshStandardMaterial({
+                color: 0x3b0808,
+                emissive: 0x5a0d0d,
+                emissiveIntensity: 0.7,
+                roughness: 0.85,
+                flatShading: true
+            });
+            const body = new THREE.Mesh(new THREE.DodecahedronGeometry(4.0, 1), hideMat);
+            body.scale.set(1.05, 1.2, 0.95);
+            body.position.y = 4.6;
             g.add(body);
+
+            // Brow ridge & fierce glowing red-orange eyes
             const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2200 });
-            const eL = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), eyeMat);
-            eL.position.set(-1.1, 4.6, 2.6);
+            const eL = new THREE.Mesh(new THREE.SphereGeometry(0.68, 8, 8), eyeMat);
+            eL.position.set(-1.35, 5.7, 3.2);
             const eR = eL.clone();
-            eR.position.x = 1.1;
+            eR.position.x = 1.35;
             g.add(eL, eR);
+
+            // Snarling open maw with jagged white fangs
+            const maw = new THREE.Mesh(
+                new THREE.BoxGeometry(2.8, 1.1, 1.2),
+                new THREE.MeshBasicMaterial({ color: 0x090202 })
+            );
+            maw.position.set(0, 3.85, 3.3);
+            g.add(maw);
+
+            const fangMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+            for (let i = -2; i <= 2; i++) {
+                const fang = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.85, 4), fangMat);
+                fang.rotation.x = Math.PI;
+                fang.position.set(i * 0.52, 4.2, 3.8);
+                g.add(fang);
+            }
+
+            // Massive curved obsidian demon horns
+            const hornMat = new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.4, metalness: 0.65 });
+            for (const side of [-1, 1]) {
+                const horn = new THREE.Group();
+                for (let s = 0; s < 4; s++) {
+                    const seg = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.65 * (1 - (s + 1) * 0.2), 0.65 * (1 - s * 0.2), 1.7, 7),
+                        hornMat
+                    );
+                    seg.position.set(0, s * 1.4, 0);
+                    seg.rotation.z = side * 0.24 * (s + 1);
+                    horn.add(seg);
+                }
+                horn.position.set(side * 2.2, 7.6, 0.8);
+                horn.rotation.z = -side * 0.35;
+                g.add(horn);
+            }
+
+            // Outstretched clawed arms
+            const talonMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
+            for (const side of [-1, 1]) {
+                const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.6, 3.6, 7), hideMat);
+                arm.position.set(side * 3.8, 4.4, 1.8);
+                arm.rotation.x = 1.0;
+                arm.rotation.z = side * 0.35;
+                g.add(arm);
+                for (let t = -1; t <= 1; t++) {
+                    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.3, 4), talonMat);
+                    claw.position.set(side * 4.2 + t * 0.38, 3.4, 3.6);
+                    claw.rotation.x = 1.25;
+                    g.add(claw);
+                }
+            }
         } else if (type === 'pit') {
             // Obvious glowing swirling black-hole vortex with rushing wind particles
             const hole = new THREE.Mesh(
@@ -855,6 +913,37 @@ export class FirstPersonCave {
     faceAngle(targetAngle) {
         const delta = this._normalizeAngle(targetAngle - this.targetYaw);
         this.targetYaw += delta;
+    }
+
+    /**
+     * Snap camera yaw directly to the next connected room archway to the left (-1) or right (+1).
+     */
+    snapToAdjacentOption(direction) {
+        if (!this._currentOptions || this._currentOptions.length === 0) return;
+        const dir = direction < 0 ? -1 : 1;
+        let best = null;
+        let bestDist = Infinity;
+
+        for (const opt of this._currentOptions) {
+            let delta = this._normalizeAngle(opt.angle - this.targetYaw);
+            if (dir > 0) {
+                if (delta <= 0.06) delta += Math.PI * 2;
+                if (delta < bestDist) {
+                    bestDist = delta;
+                    best = opt;
+                }
+            } else {
+                if (delta >= -0.06) delta -= Math.PI * 2;
+                const absDist = -delta;
+                if (absDist < bestDist) {
+                    bestDist = absDist;
+                    best = opt;
+                }
+            }
+        }
+        if (best) {
+            this.faceAngle(best.angle);
+        }
     }
 
     animateWalk(path, onComplete) {
@@ -1001,13 +1090,29 @@ export class FirstPersonCave {
         // Rebuild per-room randomized & map-shaped chamber shell (passing tunnel angles so torches don't collide)
         this._rebuildChamberShell(previewRoomId, mapName, options.map(o => o.angle));
 
-        // If the player is standing in a Pit room, transform the room floor into a gaping bottomless abyss!
+        // If the player (or arrow preview in Shoot mode) is in a Pit room, transform the room floor into a gaping abyss!
         if (status.pits && status.pits.includes(previewRoomId)) {
             this._addRoomPitAbyss();
         }
 
-        this._currentOptions = options;
+        // In Cheat Mode (or Game Over) while aiming an arrow into a room, show any Wumpus or Bats inside THAT room!
         const showEntities = this.difficulty === 'tutorial' || status.status !== 'PLAYING';
+        if (isShootMode && showEntities && this._shootPath.length > 0) {
+            const centerFloorY = this._floorHeightFn(0, 0);
+            if (previewRoomId === status.wumpus) {
+                const w = this._createMiniEntity('wumpus');
+                w.scale.setScalar(1.85);
+                w.position.set(0, centerFloorY + 0.5, -10);
+                this.dynamicGroup.add(w);
+            } else if (status.bats && status.bats.includes(previewRoomId)) {
+                const b = this._createMiniEntity('bats');
+                b.scale.setScalar(1.65);
+                b.position.set(0, centerFloorY + 1.0, -8);
+                this.dynamicGroup.add(b);
+            }
+        }
+
+        this._currentOptions = options;
 
         options.forEach((opt) => {
             const angle = opt.angle;
@@ -1143,9 +1248,10 @@ export class FirstPersonCave {
 
         if (type === 'pit_fall') {
             const hunter = this._createMiniHunter();
-            hunter.position.set(11, floorY + 2, 0);
+            hunter.position.set(14, floorY + 2.5, 0);
             this.eventGroup.add(hunter);
-            this._eventAnim = { type, hunter, floorY, startTime: performance.now(), duration: 1550 };
+            // 4x slower dramatic spiral into the bottomless abyss
+            this._eventAnim = { type, hunter, floorY, startTime: performance.now(), duration: 5800 };
         } else if (type === 'bat_snatch') {
             const hunter = this._createMiniHunter();
             hunter.position.set(0, floorY + 0.5, 0);
@@ -1168,21 +1274,21 @@ export class FirstPersonCave {
             this._eventAnim = { type, hunter, bats, wings, floorY, startTime: performance.now(), duration: 1200 };
         } else if (type === 'wumpus_eat') {
             const wumpus = this._createMiniEntity('wumpus');
-            wumpus.scale.setScalar(2.0);
-            wumpus.position.set(0, floorY + 1.0, -24);
+            wumpus.scale.setScalar(2.35);
+            wumpus.position.set(0, floorY + 0.8, -26);
             const hunter = this._createMiniHunter();
-            hunter.position.set(0, floorY + 0.4, 2);
+            hunter.position.set(0, floorY + 0.4, 3);
             this.eventGroup.add(wumpus, hunter);
-            this._eventAnim = { type, wumpus, hunter, floorY, startTime: performance.now(), duration: 1300 };
+            this._eventAnim = { type, wumpus, hunter, floorY, startTime: performance.now(), duration: 1350 };
         } else if (type === 'wumpus_killed') {
             const wumpus = this._createMiniEntity('wumpus');
-            wumpus.scale.setScalar(1.9);
-            wumpus.position.set(0, floorY + 1.0, -14);
+            wumpus.scale.setScalar(2.4);
+            wumpus.position.set(0, floorY + 0.8, -16);
             const arrow = this._createChaseArrow();
-            arrow.scale.setScalar(0.8);
-            arrow.position.set(0, floorY + 7.5, 18);
+            arrow.scale.setScalar(0.85);
+            arrow.position.set(0, floorY + 11.0, 20);
             this.eventGroup.add(wumpus, arrow);
-            this._eventAnim = { type, wumpus, arrow, floorY, startTime: performance.now(), duration: 1450 };
+            this._eventAnim = { type, wumpus, arrow, floorY, startTime: performance.now(), duration: 1550 };
         }
     }
 
@@ -1352,20 +1458,20 @@ export class FirstPersonCave {
             const ev = this._eventAnim;
             const rawT = Math.min(1, (performance.now() - ev.startTime) / ev.duration);
             if (ev.type === 'pit_fall') {
-                // Spiral hunter down into the black hole abyss like a twister and shrink away
-                const radius = (1 - rawT) * 12.0;
-                const ang = rawT * Math.PI * 6.5;
+                // Slow 4x spiral down into the gaping abyss with zoomed-out camera view
+                const radius = (1 - rawT) * 14.5;
+                const ang = rawT * Math.PI * 10.0;
                 ev.hunter.position.set(
                     Math.cos(ang) * radius,
-                    ev.floorY + 2.5 - rawT * 18.0,
+                    ev.floorY + 3.0 - rawT * 24.0,
                     Math.sin(ang) * radius
                 );
-                ev.hunter.rotation.y = ang * 1.5;
-                ev.hunter.rotation.z = rawT * 2.5;
-                const s = Math.max(0.02, 1 - rawT * 0.95);
+                ev.hunter.rotation.y = ang * 1.4;
+                ev.hunter.rotation.z = rawT * 3.2;
+                const s = Math.max(0.015, 1 - rawT * 0.96);
                 ev.hunter.scale.setScalar(s);
-                this.camera.position.set(0, ev.floorY + 22, 26);
-                this.camera.lookAt(0, ev.floorY - 2, 0);
+                this.camera.position.set(0, ev.floorY + 34, 42);
+                this.camera.lookAt(0, ev.floorY - 3, 0);
             } else if (ev.type === 'bat_snatch') {
                 // Bats swoop down, grab hunter, and carry him up toward the ceiling
                 const lift = rawT < 0.3 ? 0 : Math.pow((rawT - 0.3) / 0.7, 1.5) * 24;
@@ -1395,19 +1501,19 @@ export class FirstPersonCave {
                 );
                 this.camera.lookAt(0, ev.floorY + 5, -4);
             } else if (ev.type === 'wumpus_killed') {
-                // Arrow zips into Wumpus -> Wumpus spins & topples in defeat!
+                // Arrow zips into giant scary Wumpus -> Wumpus spins & topples in defeat!
                 if (rawT < 0.32) {
                     const ft = rawT / 0.32;
-                    ev.arrow.position.z = 18 - ft * 30;
+                    ev.arrow.position.z = 20 - ft * 34;
                 } else {
                     ev.arrow.visible = false;
                     const dt = (rawT - 0.32) / 0.68;
                     ev.wumpus.rotation.y = dt * Math.PI * 3.5;
                     ev.wumpus.rotation.x = Math.min(Math.PI / 2, dt * Math.PI * 0.9);
-                    ev.wumpus.scale.setScalar(Math.max(0.2, 1.9 * (1 - dt * 0.65)));
+                    ev.wumpus.scale.setScalar(Math.max(0.35, 2.4 * (1 - dt * 0.55)));
                 }
-                this.camera.position.set(0, ev.floorY + 12, 22);
-                this.camera.lookAt(0, ev.floorY + 6, -12);
+                this.camera.position.set(0, ev.floorY + 13, 25);
+                this.camera.lookAt(0, ev.floorY + 8, -14);
             }
             return;
         }
