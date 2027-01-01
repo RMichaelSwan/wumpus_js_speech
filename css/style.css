@@ -461,15 +461,15 @@ canvas#c {
 
 .tutorial-highlight {
     position: relative;
-    outline: 3px solid #facc15 !important;
+    outline: 3px solid #00ffaa !important;
     outline-offset: 2px;
-    box-shadow: 0 0 18px 4px rgba(250, 204, 21, 0.75) !important;
+    box-shadow: 0 0 18px 4px rgba(0, 255, 170, 0.78) !important;
     animation: tut-pulse 1.1s infinite ease-in-out;
 }
 
 @keyframes tut-pulse {
-    0%, 100% { transform: scale(1); box-shadow: 0 0 12px 2px rgba(250, 204, 21, 0.7); }
-    50% { transform: scale(1.06); box-shadow: 0 0 22px 6px rgba(250, 204, 21, 0.95); }
+    0%, 100% { transform: scale(1); box-shadow: 0 0 12px 2px rgba(0, 255, 170, 0.72); }
+    50% { transform: scale(1.06); box-shadow: 0 0 22px 6px rgba(0, 255, 170, 0.98); }
 }
 
 /* End-of-game Vignette & Non-blocking Banner */
@@ -786,6 +786,7 @@ canvas#c {
     border: 1px solid rgba(0, 240, 255, 0.35);
     border-radius: 8px;
     padding: 6px 12px;
+    pointer-events: none;
 }
 
 .hud-speech-feedback.is-error {
@@ -1003,10 +1004,21 @@ canvas#c {
     }
 
     .hud-bottom-bar {
+        position: relative;
         padding: 6px 8px;
         gap: 6px;
         flex-direction: column;
         align-items: stretch;
+    }
+
+    /* Float status/warning toast cleanly above the bottom bar on mobile so it never shifts or blocks Move/Shoot */
+    .hud-speech-feedback {
+        position: absolute;
+        left: 8px;
+        right: 8px;
+        bottom: calc(100% + 6px);
+        z-index: 25;
+        pointer-events: none;
     }
 
     .hud-actions,

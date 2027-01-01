@@ -267,7 +267,7 @@ export class WumpusViz {
                         this.caveGraph.highlightNode(
                             hitRoomId,
                             true,
-                            hitRoomId === this._tutorialHighlightRoomId ? 0xfacc15 : 0x00f0ff
+                            hitRoomId === this._tutorialHighlightRoomId ? 0x00ffaa : 0x00f0ff
                         );
                         dom.style.cursor = 'pointer';
                     }
@@ -597,11 +597,14 @@ export class WumpusViz {
 
     setTutorialHighlightRoom(roomId) {
         if (this._tutorialHighlightRoomId && this._tutorialHighlightRoomId !== roomId) {
+            const prevNode = this.caveGraph.nodeMeshes.get(this._tutorialHighlightRoomId);
+            if (prevNode && prevNode.group) prevNode.group.scale.setScalar(1.0);
             this.caveGraph.highlightNode(this._tutorialHighlightRoomId, false);
         }
         this._tutorialHighlightRoomId = roomId || null;
         if (this._tutorialHighlightRoomId) {
-            this.caveGraph.highlightNode(this._tutorialHighlightRoomId, true, 0xfacc15);
+            // Bright neon emerald/cyan so it contrasts sharply against the yellow-orange Pit!
+            this.caveGraph.highlightNode(this._tutorialHighlightRoomId, true, 0x00ffaa);
         }
     }
 
@@ -766,6 +769,15 @@ export class WumpusViz {
             }
             pos.needsUpdate = true;
             this.snowParticles.rotation.y += 0.03 * Math.min(delta, 0.1);
+        }
+
+        // Pulse the required tutorial target room so it's unmistakably clear even next to a Pit
+        if (this._tutorialHighlightRoomId && this.caveGraph) {
+            const tNode = this.caveGraph.nodeMeshes.get(this._tutorialHighlightRoomId);
+            if (tNode && tNode.group) {
+                const pulse = 1.08 + 0.16 * Math.sin(time * 0.007);
+                tNode.group.scale.setScalar(pulse);
+            }
         }
 
         this.markers.update(time * 0.001);
