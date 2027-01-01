@@ -243,6 +243,7 @@ class App {
         this.terminal.clear();
         this.terminal.print(`Starting a new game on <b>${MAP_DATA[this.currentMapName].title}</b> (Seed: ${this.game.seed})...`);
         this.syncState();
+        this._playSenseEffects(this.game.getStatus(), 300);
     }
 
     _saveLastGameRecord(outcomeTitle, outcomeSub, outcomeType) {
