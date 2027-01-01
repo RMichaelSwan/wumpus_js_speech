@@ -64,10 +64,10 @@ export class GuidedTutorial {
             this.app.changeMap('standard');
         }
         if (this.app.viz.isFirstPerson) {
-            this.app.viz.setTheme('christmas');
+            this.app.viz.setTheme('desert');
             this.app.hud.setFirstPersonVisible(false);
             const themeSel = document.getElementById('hud-theme');
-            if (themeSel) themeSel.value = 'christmas';
+            if (themeSel) themeSel.value = 'desert';
         }
 
         this.app.stopReplay(false);

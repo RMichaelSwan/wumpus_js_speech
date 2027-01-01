@@ -53,8 +53,8 @@ export class WumpusViz {
         this.worldGroup = new THREE.Group();
         this.scene.add(this.worldGroup);
 
-        this.caveGraph = new CaveGraph(this.worldGroup, this.mapData, 'christmas');
-        this.caveGraph.setTheme('christmas', this.scene, this.ambientLight);
+        this.caveGraph = new CaveGraph(this.worldGroup, this.mapData, 'desert');
+        this.caveGraph.setTheme('desert', this.scene, this.ambientLight);
         this.caveGraph.setNodeScale(1.5);
         this.markers = new MarkerManager(this.worldGroup);
         this.difficulty = new DifficultyManager();
@@ -64,8 +64,9 @@ export class WumpusViz {
         this.isFirstPerson = false;
         this._savedOrbitCamPos = this.camera.position.clone();
 
-        // Subtle festive snowfall particles (visible on Christmas theme)
+        // Subtle festive snowfall particles (visible on Christmas theme only)
         this.snowParticles = this._createSnowParticles();
+        this.snowParticles.visible = false;
         this.scene.add(this.snowParticles);
 
         // Auto-Zoom on move (default ON)

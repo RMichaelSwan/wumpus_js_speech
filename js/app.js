@@ -331,7 +331,7 @@ class App {
         if (!MAP_DATA[mapName]) return;
         this.currentMapName = mapName;
         // Preserve user's active visual/game preferences when switching maps
-        const prevTheme = this.viz.caveGraph ? this.viz.caveGraph.currentThemeKey : 'christmas';
+        const prevTheme = this.viz.caveGraph ? this.viz.caveGraph.currentThemeKey : 'desert';
         const prevDifficulty = this.viz.difficulty ? this.viz.difficulty.getMode() : 'normal';
         const prevAutoZoom = this.viz.autoZoom;
         const prevNodeScale = this.viz.caveGraph ? this.viz.caveGraph.nodeScale : 1.5;
