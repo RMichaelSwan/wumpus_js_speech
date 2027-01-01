@@ -1089,18 +1089,23 @@ export class FirstPersonCave {
             midPt.y = 8.4;
             anim.curve = new THREE.QuadraticBezierCurve3(startPt, midPt, exitPt);
         } else {
-            // Step 1+: Arrow enters FROM the previous room's archway and curves smoothly toward exitAngle!
+            // Step 1+: Arrow enters FROM the previous room's archway and banks cleanly through the open center
+            // into exitAngle using a 4-point CatmullRomCurve3 so sharp turns NEVER clip into walls!
             const prevRoom = anim.flightPath[stepIdx - 1];
             const entryAngle = getAngleFor(prevRoom);
-            const entryPt = new THREE.Vector3(
-                Math.sin(entryAngle) * (this._chamberR - 5),
-                9.4,
-                -Math.cos(entryAngle) * (this._chamberR - 5)
-            );
-            const centerCtrl = new THREE.Vector3(0, 9.8, 0);
-            anim.curve = new THREE.QuadraticBezierCurve3(entryPt, centerCtrl, exitPt);
+            const entryDir = new THREE.Vector3(Math.sin(entryAngle), 0, -Math.cos(entryAngle));
+            const exitDir = new THREE.Vector3(Math.sin(exitAngle), 0, -Math.cos(exitAngle));
+            const p0 = entryDir.clone().multiplyScalar(this._chamberR - 7.5);
+            p0.y = 9.4;
+            const p1 = entryDir.clone().multiplyScalar(this._chamberR * 0.32);
+            p1.y = 9.6;
+            const p2 = exitDir.clone().multiplyScalar(this._chamberR * 0.32);
+            p2.y = 9.6;
+            const p3 = exitDir.clone().multiplyScalar(this._chamberR - 4.0);
+            p3.y = 9.4;
+            anim.curve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
             anim.turnDuration = 0;
-            anim.flightDuration = 820;
+            anim.flightDuration = 840;
             this.currentYaw = exitAngle;
             this.targetYaw = exitAngle;
         }
@@ -1680,9 +1685,16 @@ export class FirstPersonCave {
                 this.chaseArrow.position.copy(arrowPos);
                 this.chaseArrow.rotation.set(-0.06, -yawAlongCurve, 0);
 
-                // Camera trails smoothly behind the curving arrow, looking ahead along its flight path
-                const camBack = 16.5;
+                // Camera trails smoothly behind the curving arrow, clamped inside chamber walls so it never clips!
+                const camBack = 15.0;
                 const camPos = arrowPos.clone().addScaledVector(tangent, -camBack);
+                const camHorizR = Math.hypot(camPos.x, camPos.z);
+                const maxCamR = this._chamberR - 5.5;
+                if (camHorizR > maxCamR) {
+                    const scale = maxCamR / camHorizR;
+                    camPos.x *= scale;
+                    camPos.z *= scale;
+                }
                 camPos.y = Math.max(5.5, arrowPos.y + 4.8);
                 this.camera.position.copy(camPos);
                 const lookPt = arrowPos.clone().addScaledVector(tangent, 18);

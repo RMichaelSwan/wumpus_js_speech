@@ -513,13 +513,27 @@ class App {
             return;
         }
 
-        // Animate move along path and zoom to destination, then trigger outcome event animation
+        // Play footsteps immediately as player begins moving
+        this.sfx.playMove();
+
+        const playMoveOutcomeSfx = () => {
+            if (res.result === ActionResult.MET_WUMPUS) {
+                this.sfx.playWumpusEat();
+            } else if (res.result === ActionResult.FELL_IN_PIT) {
+                this.sfx.playPit();
+            } else if (res.result === ActionResult.MOVE_SUCCESSFUL) {
+                this._playSenseEffects(this.game.getStatus(), 180);
+            }
+        };
+
+        // Animate move along path and zoom to destination, then trigger outcome event animation + synced audio!
         if (res.batsInvolved && !this.viz.isFirstPerson && res.path && res.path.length >= 3) {
             const batRoom = res.path[1];
             const dropRoom = res.finalRoom;
             const batIndex = Math.max(0, this.game.bats.indexOf(batRoom));
             // Walk player into the bat room first, then have THAT exact bat carry them to dropRoom and fly home!
             this.viz.animatePlayerMove([res.path[0], batRoom], () => {
+                this.sfx.playBats();
                 this.viz.focusOnRoom(dropRoom, true);
                 this.viz.playEventAnimation('bat_snatch', {
                     batIndex,
@@ -532,6 +546,7 @@ class App {
                         } else if (res.result === ActionResult.MET_WUMPUS) {
                             this.viz.playEventAnimation('wumpus_eat');
                         }
+                        playMoveOutcomeSfx();
                     }
                 });
             });
@@ -539,31 +554,36 @@ class App {
             this.viz.animatePlayerMove(res.path, () => {
                 this.viz.updateState(this.game.getStatus());
                 this.viz.focusOnRoom(res.finalRoom, true);
+                if (res.batsInvolved) {
+                    this.sfx.playBats();
+                }
                 if (res.result === ActionResult.FELL_IN_PIT) {
                     this.viz.playEventAnimation('pit_fall');
+                    playMoveOutcomeSfx();
                 } else if (res.result === ActionResult.MET_WUMPUS) {
                     this.viz.playEventAnimation('wumpus_eat');
+                    playMoveOutcomeSfx();
                 } else if (res.batsInvolved) {
                     this.viz.playEventAnimation('bat_snatch');
+                    if (res.result === ActionResult.MOVE_SUCCESSFUL) {
+                        this._playSenseEffects(this.game.getStatus(), 1100);
+                    }
+                } else {
+                    playMoveOutcomeSfx();
                 }
             });
         }
 
-        // Play 8-bit sound effects matching outcome
-        this.sfx.playMove();
         if (res.batsInvolved) {
-            setTimeout(() => this.sfx.playBats(), 180);
             this.terminal.print('ZAP -- Super Bat snatch! Elsewhereville for you!', 'warning-line');
         }
 
         if (res.result === ActionResult.MET_WUMPUS) {
-            setTimeout(() => this.sfx.playWumpusEat(), res.batsInvolved ? 520 : 180);
             this.terminal.printResult('TSK TSK TSK - Wumpus got you! HA HA HA - You lose!');
             if (!options.fromReplay) {
                 this._saveLastGameRecord('GAME OVER 💀', 'The Wumpus got you!', 'lose');
             }
         } else if (res.result === ActionResult.FELL_IN_PIT) {
-            setTimeout(() => this.sfx.playPit(), res.batsInvolved ? 520 : 180);
             this.terminal.printResult('YYYIIIIEEEE . . . Fell in a pit. HA HA HA - You lose!');
             if (!options.fromReplay) {
                 this._saveLastGameRecord('GAME OVER 💀', 'You fell into a bottomless pit.', 'lose');
@@ -580,7 +600,6 @@ class App {
                 this.terminal.clear();
             }
             this.terminal.printStatus(st);
-            this._playSenseEffects(st, res.batsInvolved ? 720 : 420);
         }
 
         this.hud.updateStats(this.game.getStatus());
@@ -602,46 +621,52 @@ class App {
             return;
         }
 
-        // Animate arrow trajectory, then play Wumpus-killed or Arrow-to-the-knee animation if hit
-        if (res.flightPath && res.flightPath.length > 1) {
-            this.viz.animateArrowShoot(res.flightPath, () => {
-                this.viz.updateState(this.game.getStatus());
-                if (res.result === ActionResult.WUMPUS_KILLED) {
-                    this.viz.playEventAnimation('wumpus_killed');
-                } else if (res.result === ActionResult.SHOT_SELF) {
-                    this.viz.playEventAnimation('shot_self');
-                }
-            });
-        } else if (res.result === ActionResult.WUMPUS_KILLED) {
-            this.viz.playEventAnimation('wumpus_killed');
-        } else if (res.result === ActionResult.SHOT_SELF) {
-            this.viz.playEventAnimation('shot_self');
-        }
-
-        // Play arrow swish
+        // Play bow twang + arrow swish right as the shot launches
         this.sfx.playShoot();
 
-        if (res.result === ActionResult.WUMPUS_KILLED) {
-            setTimeout(() => this.sfx.playWumpusKilled(), 320);
-            setTimeout(() => this.sfx.playVictoryFanfare(), 1650);
-            if (!options.fromReplay) {
-                setTimeout(() => this.sfx.playWarningClip('woohoo'), 2950);
+        // Trigger outcome animation + synced sound effects right when the arrow arrives!
+        const onArrowArrived = () => {
+            this.viz.updateState(this.game.getStatus());
+            if (res.result === ActionResult.WUMPUS_KILLED) {
+                this.viz.playEventAnimation('wumpus_killed');
+                // Sync death roar with arrow impact (~420ms) and fanfare with fireworks burst (~1550ms)
+                setTimeout(() => this.sfx.playWumpusKilled(), this.viz.isFirstPerson ? 420 : 120);
+                setTimeout(() => this.sfx.playVictoryFanfare(), this.viz.isFirstPerson ? 1550 : 1350);
+                if (!options.fromReplay) {
+                    setTimeout(() => this.sfx.playWarningClip('woohoo'), this.viz.isFirstPerson ? 2850 : 2650);
+                }
+            } else if (res.result === ActionResult.SHOT_SELF) {
+                this.viz.playEventAnimation('shot_self');
+                // Sync thud/groan right when the arrow hits the player's knee (~520ms in FP, ~480ms in orbital)
+                setTimeout(() => this.sfx.playShotSelf(), 480);
+                if (!options.fromReplay) {
+                    setTimeout(() => this.sfx.playWarningClip('shouldHaveKnown'), 1650);
+                }
+            } else if (res.result === ActionResult.KILLED_BY_GROGGY_WUMPUS) {
+                this.viz.playEventAnimation('wumpus_eat');
+                this.sfx.playWumpusEat();
+            } else if (res.result === ActionResult.WUMPUS_MISSED) {
+                this._playSenseEffects(this.game.getStatus(), 220);
             }
+        };
+
+        if (res.flightPath && res.flightPath.length > 1) {
+            this.viz.animateArrowShoot(res.flightPath, onArrowArrived);
+        } else {
+            onArrowArrived();
+        }
+
+        if (res.result === ActionResult.WUMPUS_KILLED) {
             this.terminal.printResult(`AHA! You got the wumpus!\nHEE HEE HEE - The wumpus'll getcha next time!!\nYou got a score of ${res.score}`, true);
             if (!options.fromReplay) {
                 this._saveLastGameRecord('YOU WIN! 🎉', `Wumpus slain! Score: ${res.score}`, 'win');
             }
         } else if (res.result === ActionResult.SHOT_SELF) {
-            setTimeout(() => this.sfx.playShotSelf(), 300);
-            if (!options.fromReplay) {
-                setTimeout(() => this.sfx.playWarningClip('shouldHaveKnown'), 1520);
-            }
             this.terminal.printResult('LOOK OUT! Thunk! You shot yourself! HA HA HA - You lose!');
             if (!options.fromReplay) {
                 this._saveLastGameRecord('GAME OVER 💀', 'You shot yourself with your own arrow!', 'lose');
             }
         } else if (res.result === ActionResult.KILLED_BY_GROGGY_WUMPUS) {
-            setTimeout(() => this.sfx.playWumpusEat(), 320);
             this.terminal.printResult('CLANG! Missed and a groggy wumpus just ate you! HA HA HA - You lose!');
             if (!options.fromReplay) {
                 this._saveLastGameRecord('GAME OVER 💀', 'A groggy Wumpus woke up and ate you!', 'lose');
@@ -658,7 +683,6 @@ class App {
             }
             this.terminal.print("SWISH! The wumpus didn't like that. He may have moved to a quieter room.");
             this.terminal.printStatus(st);
-            this._playSenseEffects(st, 500);
         }
 
         this.hud.updateStats(this.game.getStatus());
