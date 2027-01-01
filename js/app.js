@@ -306,7 +306,12 @@ class App {
                     : [];
                 const actualStr = actualRooms.join(', ');
                 if (actualRooms.length > 0 && actualStr !== aimedStr) {
-                    this.terminal.print(`🔁 Shoot → aimed [${aimedStr}] (arrow flew → [${actualStr}])`, 'user-command');
+                    const highlightedActual = actualRooms
+                        .map((r, i) => (r !== entry.target[i]
+                            ? `<span style="color:#ff5252;font-weight:700;">${r}</span>`
+                            : String(r)))
+                        .join(', ');
+                    this.terminal.print(`🔁 Shoot → aimed [${aimedStr}] (arrow flew → [${highlightedActual}])`, 'user-command');
                 } else {
                     this.terminal.print(`🔁 Shoot → [${aimedStr}]`, 'user-command');
                 }
