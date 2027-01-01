@@ -423,7 +423,11 @@ class App {
             this.executeMove(roomId);
             if (this.tutorial) this.tutorial.onActionCompleted('node', roomId);
         } else {
-            // Shoot mode: add to arrow flight path
+            // Shoot mode: add to arrow flight path (max 5 rooms)
+            if (this.hud.shootTargets.length >= 5) {
+                this.terminal.print('Maximum 5 rooms selected — click Fire! or Clear.');
+                return;
+            }
             this.hud.addShootTarget(roomId);
             this.terminal.print(`Aim target added: Room ${roomId}`);
             if (this.tutorial) this.tutorial.onActionCompleted('aim', roomId);

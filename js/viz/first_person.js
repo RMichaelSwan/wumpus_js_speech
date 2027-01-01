@@ -1182,6 +1182,11 @@ export class FirstPersonCave {
             const archway = this._createBlackArchway(angle, slope, opt.isViewOnly, cheatEntityType);
             this.dynamicGroup.add(archway);
 
+            // Once 5 rooms are already selected in Shoot mode, hide clickable selection arrows so user can Fire or Clear
+            if (isShootMode && this._shootPath.length >= 5) {
+                return;
+            }
+
             // Tilted numbered directional arrow mounted cleanly above the archway
             const { group: arrowGroup, hitBox } = this._createNumberedArrowMesh(
                 opt.roomId,

@@ -128,23 +128,25 @@ export class HUD {
                 <div class="fp-offscreen-col fp-offscreen-right" id="fp-offscreen-right"></div>
             </div>
 
-            <!-- First-Person Cave Rotation Controls (Visible only in secret Cave theme) -->
-            <div class="hud-fp-bar" id="hud-fp-bar" style="display:none;">
-                <button class="btn btn-fp-turn" id="btn-fp-left" title="Turn Left">↺ Left</button>
-                <button class="btn btn-fp-turn" id="btn-fp-around" title="Turn Around (180°)">🔄 Turn Around</button>
-                <button class="btn btn-fp-turn" id="btn-fp-right" title="Turn Right">↻ Right</button>
-            </div>
+            <!-- Bottom-docked stack: FP rotation controls + Shoot bar + Main bottom bar -->
+            <div class="hud-bottom-stack">
+                <!-- First-Person Cave Rotation Controls (Visible only in secret Cave theme) -->
+                <div class="hud-fp-bar" id="hud-fp-bar" style="display:none;">
+                    <button class="btn btn-fp-turn" id="btn-fp-left" title="Turn Left">↺ Left</button>
+                    <button class="btn btn-fp-turn" id="btn-fp-around" title="Turn Around (180°)">🔄 Turn Around</button>
+                    <button class="btn btn-fp-turn" id="btn-fp-right" title="Turn Right">↻ Right</button>
+                </div>
 
-            <!-- Shoot Path Bar (Visible when in Shoot mode) -->
-            <div class="hud-shoot-bar" id="hud-shoot-bar" style="display:none;">
-                <span class="shoot-label">Aim Arrow (up to 5 rooms):</span>
-                <span class="shoot-path-list" id="shoot-path-list">None</span>
-                <div class="hud-hard-shoot-choices" id="hud-hard-shoot-choices" style="display:none;"></div>
-                <button class="btn btn-fire" id="btn-fire-arrow" disabled>Fire! 🏹</button>
-                <button class="btn btn-clear" id="btn-clear-path">Clear</button>
-            </div>
+                <!-- Shoot Path Bar (Visible when in Shoot mode) -->
+                <div class="hud-shoot-bar" id="hud-shoot-bar" style="display:none;">
+                    <span class="shoot-label">Aim Arrow (up to 5 rooms):</span>
+                    <span class="shoot-path-list" id="shoot-path-list">None</span>
+                    <div class="hud-hard-shoot-choices" id="hud-hard-shoot-choices" style="display:none;"></div>
+                    <button class="btn btn-fire" id="btn-fire-arrow" disabled>Fire! 🏹</button>
+                    <button class="btn btn-clear" id="btn-clear-path">Clear</button>
+                </div>
 
-            <div class="hud-bottom-bar">
+                <div class="hud-bottom-bar">
                 <div class="hud-actions">
                     <button class="btn btn-mode active" id="btn-mode-move">Move</button>
                     <button class="btn btn-mode" id="btn-mode-shoot">Shoot</button>
@@ -179,6 +181,7 @@ export class HUD {
                     <button class="btn btn-view-toggle" id="btn-view-toggle">Terminal ⌨️</button>
                     <button class="btn btn-restart" id="btn-restart" title="New Game">New Game</button>
                 </div>
+            </div>
             </div>
         `;
     }
