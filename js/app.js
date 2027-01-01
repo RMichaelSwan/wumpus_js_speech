@@ -460,17 +460,40 @@ class App {
         }
 
         // Animate move along path and zoom to destination, then trigger outcome event animation
-        this.viz.animatePlayerMove(res.path, () => {
-            this.viz.updateState(this.game.getStatus());
-            this.viz.focusOnRoom(res.finalRoom, true);
-            if (res.result === ActionResult.FELL_IN_PIT) {
-                this.viz.playEventAnimation('pit_fall');
-            } else if (res.result === ActionResult.MET_WUMPUS) {
-                this.viz.playEventAnimation('wumpus_eat');
-            } else if (res.batsInvolved) {
-                this.viz.playEventAnimation('bat_snatch');
-            }
-        });
+        if (res.batsInvolved && !this.viz.isFirstPerson && res.path && res.path.length >= 3) {
+            const batRoom = res.path[1];
+            const dropRoom = res.finalRoom;
+            const batIndex = Math.max(0, this.game.bats.indexOf(batRoom));
+            // Walk player into the bat room first, then have THAT exact bat carry them to dropRoom and fly home!
+            this.viz.animatePlayerMove([res.path[0], batRoom], () => {
+                this.viz.focusOnRoom(dropRoom, true);
+                this.viz.playEventAnimation('bat_snatch', {
+                    batIndex,
+                    batRoom,
+                    dropRoom,
+                    onComplete: () => {
+                        this.viz.updateState(this.game.getStatus());
+                        if (res.result === ActionResult.FELL_IN_PIT) {
+                            this.viz.playEventAnimation('pit_fall');
+                        } else if (res.result === ActionResult.MET_WUMPUS) {
+                            this.viz.playEventAnimation('wumpus_eat');
+                        }
+                    }
+                });
+            });
+        } else {
+            this.viz.animatePlayerMove(res.path, () => {
+                this.viz.updateState(this.game.getStatus());
+                this.viz.focusOnRoom(res.finalRoom, true);
+                if (res.result === ActionResult.FELL_IN_PIT) {
+                    this.viz.playEventAnimation('pit_fall');
+                } else if (res.result === ActionResult.MET_WUMPUS) {
+                    this.viz.playEventAnimation('wumpus_eat');
+                } else if (res.batsInvolved) {
+                    this.viz.playEventAnimation('bat_snatch');
+                }
+            });
+        }
 
         // Play 8-bit sound effects matching outcome
         this.sfx.playMove();

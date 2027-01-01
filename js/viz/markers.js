@@ -37,26 +37,34 @@ export class MarkerManager {
      * Trigger dramatic 3D event animations on the normal 3D cave board:
      * 'pit_fall' | 'bat_snatch' | 'wumpus_eat' | 'wumpus_killed'
      */
-    playEventAnimation(type) {
+    playEventAnimation(type, opts = {}) {
         const durationMap = {
             pit_fall: 4800,
-            bat_snatch: 1350,
+            bat_snatch: 1650,
             wumpus_eat: 1400,
             wumpus_killed: 2700
         };
         const anim = {
             type,
             startTime: performance.now(),
-            duration: durationMap[type] || 1300
+            duration: durationMap[type] || 1300,
+            onComplete: opts.onComplete || null
         };
 
-        // For bat_snatch in orbital view, summon a purple bat to physically swoop down and carry the player!
+        // For bat_snatch in orbital view, use the EXACT bat from batRoom to carry the player
+        // from batPos -> dropPos and then fly smoothly back to its original batPos perch!
         if (type === 'bat_snatch' && this.batMeshes.length > 0 && this.playerMesh) {
-            const bat = this.batMeshes[0];
+            const idx = (typeof opts.batIndex === 'number' && opts.batIndex >= 0 && opts.batIndex < this.batMeshes.length)
+                ? opts.batIndex
+                : 0;
+            const bat = this.batMeshes[idx];
             anim.bat = bat;
             anim.batWasVisible = bat.visible;
+            anim.batPos = opts.batPos ? opts.batPos.clone() : bat.position.clone();
+            anim.dropPos = opts.dropPos ? opts.dropPos.clone() : this.playerMesh.position.clone();
             anim.batOrigPos = bat.position.clone();
             anim.batOrigQuat = bat.quaternion.clone();
+            anim.dropped = false;
             bat.visible = true;
         }
 
@@ -853,35 +861,41 @@ export class MarkerManager {
                 fig.position.z = -t * 28;
                 fig.scale.setScalar(Math.max(0.015, 1 - t * 0.96));
             } else if (ev.type === 'bat_snatch' && fig) {
-                // Purple bat physically swoops down onto the player, grabs them, lifts them high, and drops them!
-                const pPos = this.playerMesh.position.clone();
-                const pNorm = pPos.clone().normalize();
+                // Exact bat from batRoom carries player in a high arc to dropRoom, sets them down, and flies back home!
                 const bat = ev.bat;
-                if (t < 0.3) {
-                    // Bat swoops in from high above onto the player
-                    const st = t / 0.3;
+                const batPos = ev.batPos;
+                const dropPos = ev.dropPos;
+                if (t < 0.6) {
+                    // Phase 1: Bat lifts player from batPos -> dropPos along a high curved arc
+                    const ct = t / 0.6;
+                    const ease = ct < 0.5 ? 2 * ct * ct : 1 - Math.pow(-2 * ct + 2, 2) / 2;
+                    const arcPos = new THREE.Vector3().lerpVectors(batPos, dropPos, ease);
+                    const arcNorm = arcPos.clone().normalize();
+                    const lift = Math.sin(ct * Math.PI) * 58;
+                    const playerCarryPos = arcPos.clone().addScaledVector(arcNorm, lift);
+                    this.orientOutward(this.playerMesh, playerCarryPos, 14);
+                    fig.position.z = 0;
+                    fig.rotation.z = Math.sin(ct * Math.PI * 5) * 0.3;
                     if (bat) {
-                        const swoopPos = pPos.clone().addScaledVector(pNorm, 52 * (1 - st) + 12);
-                        this.orientOutward(bat, swoopPos, 0);
-                    }
-                } else if (t < 0.85) {
-                    // Bat grabs player and carries them high in an arc, flapping furiously!
-                    const ct = (t - 0.3) / 0.55;
-                    const lift = Math.sin(ct * Math.PI) * 42;
-                    fig.position.z = lift;
-                    fig.rotation.z = Math.sin(ct * Math.PI * 4) * 0.35;
-                    if (bat) {
-                        const carryPos = pPos.clone().addScaledVector(pNorm, lift + 14);
-                        this.orientOutward(bat, carryPos, 0);
+                        const batCarryPos = arcPos.clone().addScaledVector(arcNorm, lift + 18);
+                        this.orientOutward(bat, batCarryPos, 14);
                     }
                 } else {
-                    // Bat releases and flies upward away
-                    const ft = (t - 0.85) / 0.15;
-                    fig.position.z = 0;
-                    fig.rotation.z = 0;
+                    // Phase 2: Player stands cleanly at dropPos; bat flies back in an arc to its original batPos perch!
+                    if (!ev.dropped) {
+                        ev.dropped = true;
+                        this.orientOutward(this.playerMesh, dropPos, 14);
+                        fig.position.z = 0;
+                        fig.rotation.z = 0;
+                        if (ev.onComplete) ev.onComplete();
+                    }
+                    const rt = (t - 0.6) / 0.4;
+                    const easeR = rt < 0.5 ? 2 * rt * rt : 1 - Math.pow(-2 * rt + 2, 2) / 2;
                     if (bat) {
-                        const exitPos = pPos.clone().addScaledVector(pNorm, 14 + ft * 55);
-                        this.orientOutward(bat, exitPos, 0);
+                        const retPos = new THREE.Vector3().lerpVectors(dropPos, batPos, easeR);
+                        const retNorm = retPos.clone().normalize();
+                        const retLift = Math.sin(rt * Math.PI) * 44;
+                        this.orientOutward(bat, retPos.clone().addScaledVector(retNorm, retLift), 14);
                     }
                 }
                 if (t >= 1) {

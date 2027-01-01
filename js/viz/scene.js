@@ -708,11 +708,22 @@ export class WumpusViz {
      * type: 'pit_fall' | 'bat_snatch' | 'wumpus_eat' | 'wumpus_killed'
      */
     playEventAnimation(type, opts = {}) {
-        if (!this.isSupported) return;
+        if (!this.isSupported) {
+            if (opts.onComplete) opts.onComplete();
+            return;
+        }
         if (this.isFirstPerson && this.firstPerson) {
             this.firstPerson.playEventAnimation(type, opts);
+            if (opts.onComplete) opts.onComplete();
         } else if (this.markers) {
-            this.markers.playEventAnimation(type, opts);
+            const resolved = { ...opts };
+            if (opts.batRoom && this.caveGraph.nodeMeshes.has(opts.batRoom)) {
+                resolved.batPos = this.caveGraph.nodeMeshes.get(opts.batRoom).position.clone();
+            }
+            if (opts.dropRoom && this.caveGraph.nodeMeshes.has(opts.dropRoom)) {
+                resolved.dropPos = this.caveGraph.nodeMeshes.get(opts.dropRoom).position.clone();
+            }
+            this.markers.playEventAnimation(type, resolved);
         }
     }
 
