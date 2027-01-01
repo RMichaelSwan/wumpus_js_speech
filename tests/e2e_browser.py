@@ -141,6 +141,8 @@ def main():
         # 4. First-Person Cave mode + HUD Left/Right room snap + Replay deflected red arrow text + Step/Scrub controls
         js("""
             const app = window.app;
+            app.startNewGame(1);
+
             const themeSel = document.getElementById('hud-theme');
             themeSel.value = 'cave';
             themeSel.dispatchEvent(new Event('change'));
@@ -150,22 +152,18 @@ def main():
             // Click HUD Left/Right snap buttons
             document.getElementById('btn-fp-right').click();
 
-            // Make 2 moves then shoot with a decoy in Hard Mode so replay has 3 turns to scrub back and forth!
-            const m1 = app.game.getStatus().exits[0];
-            app.handleNodeSelected(m1);
+            // Make 2 safe deterministic moves (seed 1: -> 14 -> 15) then shoot (16 + decoy) in Hard Mode!
+            app.handleNodeSelected(14);
             fp.updateState(app.game.getStatus(), app.viz.mapData);
-            if (app.game.status === 'PLAYING') {
-                const m2 = app.game.getStatus().exits[0];
-                app.handleNodeSelected(m2);
-                fp.updateState(app.game.getStatus(), app.viz.mapData);
-            }
-            if (app.game.status === 'PLAYING') {
-                document.getElementById('btn-mode-shoot').click();
-                app.handleNodeSelected(fp.clickableArrows[0].userData.roomId);
-                const decoy = fp.clickableArrows.find(hb => hb.userData.isDecoy);
-                app.handleNodeSelected(decoy.userData.roomId);
-                document.getElementById('btn-fire-arrow').click();
-            }
+            app.handleNodeSelected(15);
+            fp.updateState(app.game.getStatus(), app.viz.mapData);
+
+            document.getElementById('btn-mode-shoot').click();
+            app.handleNodeSelected(16);
+            const decoy = fp.clickableArrows.find(hb => hb.userData.isDecoy);
+            app.handleNodeSelected(decoy.userData.roomId);
+            document.getElementById('btn-fire-arrow').click();
+
             app._saveLastGameRecord('TEST', 'sub', 'lose');
             app.startReplay();
         """)

@@ -139,6 +139,9 @@ class App {
                 this.viz.setFirstPersonShootPath(this.hud.currentMode, this.hud.shootTargets);
                 this._updateOrbitalHardShootChoices();
                 this.viz.updateState(this.game.getStatus());
+                if (theme === 'flatland') {
+                    this.viz.focusOnRoom(this.game.hunter, false);
+                }
                 if (theme === 'cave' && this.viz.firstPerson) {
                     this.hud.updateFirstPersonOffscreen(
                         this.viz.firstPerson.getOffscreenIndicators(),

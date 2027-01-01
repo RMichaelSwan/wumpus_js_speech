@@ -29,6 +29,7 @@ if (typeof globalThis.document === 'undefined') {
                             clearRect() {},
                             fillRect() {},
                             strokeRect() {},
+                            rect() {},
                             beginPath() {},
                             arc() {},
                             fill() {},
@@ -36,6 +37,8 @@ if (typeof globalThis.document === 'undefined') {
                             fillText() {},
                             moveTo() {},
                             lineTo() {},
+                            quadraticCurveTo() {},
+                            bezierCurveTo() {},
                             closePath() {}
                         };
                     }

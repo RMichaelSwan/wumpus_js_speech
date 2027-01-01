@@ -69,6 +69,14 @@ export class WumpusViz {
         this.flatland.buildMap(this.mapData);
         this.isFlatland = false;
         this._flatPanAnim = null;
+        this._flatCamX = 0;
+        this._flatCamY = 0;
+        this._flatCamZ = 185;
+        this._flatPointerDown = false;
+        this._flatDragStartCamX = 0;
+        this._flatDragStartCamY = 0;
+        this._flatPinchStartDist = null;
+        this._flatPinchStartZ = 185;
 
         this._savedOrbitCamPos = this.camera.position.clone();
 
@@ -182,13 +190,22 @@ export class WumpusViz {
 
         const onPointerDown = (e) => {
             this.cameraAnimation = null; // Yield to user manual orbit
-            if (e.button === 0 && this.controls) {
-                // Ensure left-click always orbits around cave center (0, 0, 0)
-                this.controls.target.set(0, 0, 0);
-            }
             const p = getPointerPos(e);
             this._dragStartPos.set(p.rawX, p.rawY);
             this._isDragging = false;
+
+            if (this.isFlatland) {
+                this._flatPanAnim = null;
+                this._flatPointerDown = true;
+                this._flatDragStartCamX = this._flatCamX;
+                this._flatDragStartCamY = this._flatCamY;
+                return;
+            }
+
+            if (!this.isFirstPerson && e.button === 0 && this.controls) {
+                // Ensure left-click in 3D Orbital mode always orbits around cave center (0, 0, 0)
+                this.controls.target.set(0, 0, 0);
+            }
         };
 
         const pickVisibleNode = (pointer) => {
@@ -241,26 +258,48 @@ export class WumpusViz {
             const hits = this.raycaster.intersectObjects(this.flatland.getClickableObjects(), false);
             for (const hit of hits) {
                 const roomId = hit.object.userData.roomId;
+                if (hit.object.userData.isSignpost) return roomId;
                 const node = this.flatland.nodeMap.get(roomId);
                 if (node && node.group.visible) return roomId;
             }
             return null;
         };
 
+        const applyFlatlandRelativePan = (rawX, rawY) => {
+            const rect = dom.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+            const dx = rawX - this._dragStartPos.x;
+            const dy = rawY - this._dragStartPos.y;
+            const worldH = 2 * this._flatCamZ * Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+            const worldW = worldH * (rect.width / rect.height);
+            this._flatCamX = THREE.MathUtils.clamp(this._flatDragStartCamX - (dx / rect.width) * worldW, -320, 320);
+            this._flatCamY = THREE.MathUtils.clamp(this._flatDragStartCamY + (dy / rect.height) * worldH, -260, 260);
+        };
+
         const onPointerMove = (e) => {
             const p = getPointerPos(e);
             const dist = Math.hypot(p.rawX - this._dragStartPos.x, p.rawY - this._dragStartPos.y);
-            if (dist > 8) {
+            if (dist > 6) {
                 this._isDragging = true;
             }
 
             if (this.isFlatland) {
-                if (!e.touches) {
+                const activePress = this._flatPointerDown && (e.buttons !== 0 || e.pointerType === 'touch');
+                if (activePress && this._isDragging && this._flatPinchStartDist === null) {
+                    applyFlatlandRelativePan(p.rawX, p.rawY);
+                    this.flatland.setHoveredRoom(null);
+                    dom.style.cursor = 'grabbing';
+                    return;
+                }
+                if (!activePress) {
+                    this._flatPointerDown = false;
+                }
+                if (!e.touches && e.pointerType !== 'touch') {
                     this.pointer.x = p.x;
                     this.pointer.y = p.y;
-                    const hitRoomId = this._isDragging ? null : pickFlatlandNode(this.pointer);
+                    const hitRoomId = pickFlatlandNode(this.pointer);
                     this.flatland.setHoveredRoom(hitRoomId);
-                    dom.style.cursor = this._isDragging ? 'grabbing' : (hitRoomId !== null ? 'pointer' : 'grab');
+                    dom.style.cursor = hitRoomId !== null ? 'pointer' : 'default';
                 }
                 return;
             }
@@ -314,6 +353,10 @@ export class WumpusViz {
 
         const onPointerUp = (e) => {
             this._lastFpX = undefined;
+            this._flatPointerDown = false;
+            if (this.isFlatland && !e.touches) {
+                dom.style.cursor = 'default';
+            }
             if (!this._isDragging) {
                 const clientX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
                 const clientY = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
@@ -363,6 +406,19 @@ export class WumpusViz {
         addTracked(dom, 'pointerdown', onPointerDown, { passive: true });
         addTracked(dom, 'pointermove', onPointerMove, { passive: true });
         addTracked(dom, 'pointerup', onPointerUp, { passive: true });
+        addTracked(window, 'pointercancel', () => {
+            this._flatPointerDown = false;
+            this._isDragging = false;
+        }, { passive: true });
+
+        // Smooth wheel zoom in Flatland (zooms between close-up woodland clearing & full tabletop map!)
+        addTracked(dom, 'wheel', (e) => {
+            if (!this.isFlatland) return;
+            e.preventDefault();
+            const factor = Math.exp(e.deltaY * 0.0012);
+            this._flatCamZ = THREE.MathUtils.clamp(this._flatCamZ * factor, 105, 760);
+            this.flatland.setCameraZoomHeight(this._flatCamZ);
+        }, { passive: false });
 
         // Keyboard room-snap selector in First-Person mode (Left/Right arrow keys and A/D)
         addTracked(window, 'keydown', (e) => {
@@ -435,7 +491,17 @@ export class WumpusViz {
         });
 
         addTracked(dom, 'touchstart', (e) => {
-            if (this.isFlatland || this.isFirstPerson) return;
+            if (this.isFirstPerson) return;
+            if (this.isFlatland) {
+                if (e.touches.length === 2) {
+                    const dx = e.touches[1].clientX - e.touches[0].clientX;
+                    const dy = e.touches[1].clientY - e.touches[0].clientY;
+                    this._flatPinchStartDist = Math.max(10, Math.hypot(dx, dy));
+                    this._flatPinchStartZ = this._flatCamZ;
+                    this._flatPanAnim = null;
+                }
+                return;
+            }
             if (e.touches.length === 2) {
                 const dx = e.touches[1].clientX - e.touches[0].clientX;
                 const dy = e.touches[1].clientY - e.touches[0].clientY;
@@ -445,6 +511,17 @@ export class WumpusViz {
         }, { passive: true });
 
         addTracked(dom, 'touchmove', (e) => {
+            if (this.isFlatland) {
+                if (e.touches.length === 2 && this._flatPinchStartDist !== null) {
+                    const dx = e.touches[1].clientX - e.touches[0].clientX;
+                    const dy = e.touches[1].clientY - e.touches[0].clientY;
+                    const dist = Math.max(10, Math.hypot(dx, dy));
+                    const ratio = this._flatPinchStartDist / dist;
+                    this._flatCamZ = THREE.MathUtils.clamp(this._flatPinchStartZ * ratio, 105, 760);
+                    this.flatland.setCameraZoomHeight(this._flatCamZ);
+                }
+                return;
+            }
             if (e.touches.length === 2 && prevTouchAngle !== null) {
                 const dx = e.touches[1].clientX - e.touches[0].clientX;
                 const dy = e.touches[1].clientY - e.touches[0].clientY;
@@ -460,6 +537,15 @@ export class WumpusViz {
         addTracked(dom, 'touchend', (e) => {
             if (e.touches.length < 2) {
                 prevTouchAngle = null;
+                if (this.isFlatland && this._flatPinchStartDist !== null) {
+                    this._flatPinchStartDist = null;
+                    // Re-anchor 1-finger drag if one finger remains down so there's zero jump after pinching!
+                    if (e.touches.length === 1) {
+                        this._dragStartPos.set(e.touches[0].clientX, e.touches[0].clientY);
+                        this._flatDragStartCamX = this._flatCamX;
+                        this._flatDragStartCamY = this._flatCamY;
+                    }
+                }
             }
         }, { passive: true });
     }
@@ -606,30 +692,25 @@ export class WumpusViz {
             this.cameraAnimation = null;
             this.worldGroup.visible = false;
             if (this.snowParticles) this.snowParticles.visible = false;
+            // Disable OrbitControls in Flatland so our direct 1:1 relative 2D pan never jumps or fights damping!
+            if (this.controls) this.controls.enabled = false;
             if (this.dirLight1) this.dirLight1.intensity = 1.0;
             if (this.dirLight2) this.dirLight2.intensity = 0.5;
             if (this.camLight) this.camLight.intensity = 0.0;
-            this.scene.background = new THREE.Color(0x0f172a);
+            this.scene.background = new THREE.Color(0x1e1812);
             this.camera.near = 1;
             this.camera.up.set(0, 1, 0);
             this.camera.updateProjectionMatrix();
 
-            const zDist = 420 * this._getAspectZoomScale();
-            this.camera.position.set(0, 0, zDist);
-            this.camera.lookAt(0, 0, 0);
-            if (this.controls) {
-                this.controls.enabled = true;
-                this.controls.enableRotate = false;
-                this.controls.enablePan = true;
-                this.controls.screenSpacePanning = true;
-                this.controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
-                this.controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
-                this.controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
-                this.controls.touches.ONE = THREE.TOUCH.PAN;
-                this.controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
-                this.controls.target.set(0, 0, 0);
-                this.controls.update();
-            }
+            // Default Flatland view: zoomed in close on the hunter's woodland clearing + outgoing paths!
+            // (Zooming out via wheel/pinch seamlessly reveals the full tabletop map / Risk world board.)
+            this._flatCamZ = 185 * this._getAspectZoomScale();
+            this.flatland.setCameraZoomHeight(this._flatCamZ);
+            const pPos = this.flatland.playerToken ? this.flatland.playerToken.position : { x: 0, y: 0 };
+            this._flatCamX = pPos.x || 0;
+            this._flatCamY = pPos.y || 0;
+            this.camera.position.set(this._flatCamX, this._flatCamY, this._flatCamZ);
+            this.camera.lookAt(this._flatCamX, this._flatCamY, 0);
             this.flatland.setActive(true);
         } else {
             this.firstPerson.setActive(false);
@@ -721,21 +802,21 @@ export class WumpusViz {
         if (this.isFlatland) {
             const pos2d = this.flatland.getRoomPosition(roomId);
             if (!pos2d) return;
-            // Gentle pan bias toward active room while keeping surrounding map visible
-            const tx = pos2d.x * 0.45;
-            const ty = pos2d.y * 0.45;
+            // When zoomed in (< 280), center 100% on the hunter's room clearing;
+            // as user zooms out toward full-board view (> 460), blend gently toward board center (0, 0)!
+            const centerFollow = 1.0 - THREE.MathUtils.clamp((this._flatCamZ - 280) / 240, 0, 0.75);
+            const tx = pos2d.x * centerFollow;
+            const ty = pos2d.y * centerFollow;
             if (!smooth) {
-                const z = this.camera.position.z;
-                this.camera.position.set(tx, ty, z);
-                if (this.controls) {
-                    this.controls.target.set(tx, ty, 0);
-                    this.controls.update();
-                }
+                this._flatCamX = tx;
+                this._flatCamY = ty;
+                this.camera.position.set(tx, ty, this._flatCamZ);
+                this.camera.lookAt(tx, ty, 0);
                 return;
             }
             this._flatPanAnim = {
-                startX: this.controls ? this.controls.target.x : this.camera.position.x,
-                startY: this.controls ? this.controls.target.y : this.camera.position.y,
+                startX: this._flatCamX,
+                startY: this._flatCamY,
                 targetX: tx,
                 targetY: ty,
                 startTime: performance.now(),
@@ -909,34 +990,29 @@ export class WumpusViz {
         }
 
         if (this.isFlatland) {
+            this.flatland.setCameraZoomHeight(this._flatCamZ);
             this.flatland.update(time * 0.001);
 
-            if (this.flatland.activeArrowAnim && this.flatland.arrowToken.visible && this.controls) {
-                // Smoothly pan top-down camera to follow the 2D flying arrow
-                const ax = this.flatland.arrowToken.position.x * 0.5;
-                const ay = this.flatland.arrowToken.position.y * 0.5;
-                this.controls.target.x += (ax - this.controls.target.x) * 0.12;
-                this.controls.target.y += (ay - this.controls.target.y) * 0.12;
+            if (this.flatland.activeArrowAnim && this.flatland.arrowToken.visible) {
+                const follow = 1.0 - THREE.MathUtils.clamp((this._flatCamZ - 320) / 260, 0, 0.7);
+                const ax = this.flatland.arrowToken.position.x * follow;
+                const ay = this.flatland.arrowToken.position.y * follow;
+                this._flatCamX += (ax - this._flatCamX) * 0.14;
+                this._flatCamY += (ay - this._flatCamY) * 0.14;
                 this._flatPanAnim = null;
-            } else if (this._flatPanAnim && this.controls) {
+            } else if (this._flatPanAnim) {
                 const anim = this._flatPanAnim;
                 const t = Math.min(1, (performance.now() - anim.startTime) / anim.duration);
                 const ease = 0.5 - 0.5 * Math.cos(Math.PI * t);
-                this.controls.target.x = THREE.MathUtils.lerp(anim.startX, anim.targetX, ease);
-                this.controls.target.y = THREE.MathUtils.lerp(anim.startY, anim.targetY, ease);
+                this._flatCamX = THREE.MathUtils.lerp(anim.startX, anim.targetX, ease);
+                this._flatCamY = THREE.MathUtils.lerp(anim.startY, anim.targetY, ease);
                 if (t >= 1) this._flatPanAnim = null;
             }
 
-            if (this.controls) {
-                // Clamp pan bounds & keep camera strictly perpendicular directly above target (0 tilt!)
-                this.controls.target.x = THREE.MathUtils.clamp(this.controls.target.x, -230, 230);
-                this.controls.target.y = THREE.MathUtils.clamp(this.controls.target.y, -230, 230);
-                this.controls.target.z = 0;
-                const zHeight = THREE.MathUtils.clamp(this.camera.position.z, 160, 760);
-                this.camera.position.set(this.controls.target.x, this.controls.target.y, zHeight);
-                this.camera.up.set(0, 1, 0);
-                this.controls.update();
-            }
+            // Strictly perpendicular flat top-down camera (zero rotation, zero sudden jumps)
+            this.camera.up.set(0, 1, 0);
+            this.camera.position.set(this._flatCamX, this._flatCamY, this._flatCamZ);
+            this.camera.lookAt(this._flatCamX, this._flatCamY, 0);
 
             this.renderer.render(this.scene, this.camera);
             return;

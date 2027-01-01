@@ -112,24 +112,36 @@ test('FirstPersonCave builds rooms, snaps directions, masks Hard Mode shoot labe
     }
 });
 
-test('FlatlandView builds 2D top-down maps for all 4 topologies, enforces fog of war, and runs all 2D animations', () => {
+test('FlatlandView builds hand-drawn 2D maps, progressive forest ink reveal, Risk continents, and zoom-dependent signposts', () => {
     for (const mapName of ['standard', 'waterslide', 'mobius', 'risk']) {
         const scene = new THREE.Scene();
         const flat = new FlatlandView(scene);
         flat.buildMap(MAP_DATA[mapName]);
         flat.setActive(true);
         assert.equal(flat.nodeMap.size, 20);
-        assert.equal(flat.getClickableObjects().length, 20);
+        assert.ok(flat.treeItems.length > 40, `${mapName}: expected hand-drawn forest trees`);
+
+        if (mapName === 'risk') {
+            assert.equal(flat.boardW, 540, 'Risk board should use wide landscape Risk board layout');
+        }
 
         const game = new WumpusGame({ mapName, seed: 42 });
-        flat.updateState(game.getStatus(), 'hardest');
-        const visHard = [...flat.nodeMap.values()].filter(n => n.group.visible).length;
-        assert.ok(visHard >= 2 && visHard <= 8);
-        assert.equal(flat.wumpusToken.visible, false);
+        flat.setCameraZoomHeight(185);
+        flat.updateState(game.getStatus(), 'normal');
+        flat.update(1.0);
 
+        // Progressive ink reveal: only current room + immediate neighbors are drawn at move 0 in Normal mode
+        const visInitial = [...flat.nodeMap.values()].filter(n => n.group.visible).length;
+        assert.ok(visInitial >= 2 && visInitial < 20, `${mapName}: expected progressive room drawing, got ${visInitial}`);
+        const visibleTreesInitial = flat.treeItems.filter(t => t.sprite.visible).length;
+        assert.ok(visibleTreesInitial > 0 && visibleTreesInitial < flat.treeItems.length);
+
+        // Zooming out to full-map view hides close-up trail signposts and Cheat Mode inks all 20 rooms & forest
+        flat.setCameraZoomHeight(460);
         flat.updateState(game.getStatus(), 'tutorial');
-        const visCheat = [...flat.nodeMap.values()].filter(n => n.group.visible).length;
-        assert.equal(visCheat, 20);
+        flat.update(2.0);
+        assert.equal([...flat.nodeMap.values()].filter(n => n.group.visible).length, 20);
+        assert.equal(flat.signpostGroup.visible, false);
         assert.equal(flat.wumpusToken.visible, true);
 
         for (const ev of ['pit_fall', 'bat_snatch', 'wumpus_eat', 'wumpus_killed', 'shot_self']) {
