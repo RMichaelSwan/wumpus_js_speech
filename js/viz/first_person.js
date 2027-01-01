@@ -539,7 +539,7 @@ export class FirstPersonCave {
      * Floating tilted directional arrow sign + numbered badge positioned above the archway,
      * with a tight hitbox and unmistakable hover highlight ring.
      */
-    _createNumberedArrowMesh(roomId, angle, isViewOnly = false, isDecoy = false) {
+    _createNumberedArrowMesh(roomId, angle, isViewOnly = false, isDecoy = false, displayLabel = null) {
         const g = new THREE.Group();
 
         const baseColor = isViewOnly ? 0x64748b : (this.mode === 'shoot' ? 0xf97316 : 0xfbbf24);
@@ -585,11 +585,12 @@ export class FirstPersonCave {
         ctx.strokeStyle = isViewOnly ? '#94a3b8' : '#0f172a';
         ctx.stroke();
 
+        const labelText = displayLabel !== null ? String(displayLabel) : String(roomId);
         ctx.fillStyle = isViewOnly ? '#cbd5e1' : '#0f172a';
-        ctx.font = 'bold 48px Arial, sans-serif';
+        ctx.font = `bold ${labelText.length >= 3 ? 38 : 48}px Arial, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(String(roomId), 64, 60);
+        ctx.fillText(labelText, 64, 60);
 
         if (isViewOnly) {
             ctx.fillStyle = '#e2e8f0';
@@ -1260,16 +1261,20 @@ export class FirstPersonCave {
             }
 
             // Tilted numbered directional arrow mounted cleanly above the archway
-            // In live Hard Mode arrow playback (not replay), mask room numbers beyond the adjacent room as '?'
+            // In live Hard Mode arrow playback (not replay), mask room numbers beyond the adjacent room as '?'.
+            // When aiming non-adjacent rooms in Hard Mode, append '?' (e.g. '14?') to indicate a guess!
             const maskAsQuestion = Boolean(
                 this._arrowFlightAnim && this.difficulty === 'hardest' && this._arrowFlightAnim.stepIdx >= 1
             );
-            const displayRoomLabel = maskAsQuestion ? '?' : opt.roomId;
+            const displayRoomLabel = maskAsQuestion
+                ? '?'
+                : (isBeyondSightInHard ? `${opt.roomId}?` : String(opt.roomId));
             const { group: arrowGroup, hitBox } = this._createNumberedArrowMesh(
-                displayRoomLabel,
+                opt.roomId,
                 angle,
                 opt.isViewOnly,
-                opt.isDecoy
+                opt.isDecoy,
+                displayRoomLabel
             );
             const arrowDist = this._chamberR - 11.5;
             const ax = Math.sin(angle) * arrowDist;
