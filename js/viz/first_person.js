@@ -1204,24 +1204,54 @@ export class FirstPersonCave {
     /**
      * Build a stylized 3rd-person hunter figure for dramatic event animations.
      */
-    _createMiniHunter() {
+    _createMiniHunter(highlighted = false) {
         const g = new THREE.Group();
         const body = new THREE.Mesh(
             new THREE.CylinderGeometry(1.1, 1.4, 3.6, 8),
-            new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.7 })
+            new THREE.MeshStandardMaterial({
+                color: 0x3b82f6,
+                emissive: highlighted ? 0x1d4ed8 : 0x000000,
+                emissiveIntensity: highlighted ? 0.9 : 0,
+                roughness: 0.65
+            })
         );
         body.position.y = 2.2;
         const head = new THREE.Mesh(
             new THREE.SphereGeometry(1.1, 10, 10),
-            new THREE.MeshStandardMaterial({ color: 0xe6b89c, roughness: 0.7 })
+            new THREE.MeshStandardMaterial({
+                color: 0xf3c9ad,
+                emissive: highlighted ? 0x7c5840 : 0x000000,
+                emissiveIntensity: highlighted ? 0.55 : 0,
+                roughness: 0.65
+            })
         );
         head.position.y = 4.9;
         const hat = new THREE.Mesh(
             new THREE.ConeGeometry(1.5, 1.6, 8),
-            new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85 })
+            new THREE.MeshStandardMaterial({
+                color: 0x22c55e,
+                emissive: highlighted ? 0x15803d : 0x000000,
+                emissiveIntensity: highlighted ? 0.9 : 0,
+                roughness: 0.7
+            })
         );
         hat.position.y = 6.2;
         g.add(body, head, hat);
+
+        if (highlighted) {
+            // Bright glowing halo ring & personal light so the falling hunter stays clearly visible in the abyss
+            const halo = new THREE.Mesh(
+                new THREE.TorusGeometry(2.3, 0.24, 8, 24),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+            );
+            halo.rotation.x = Math.PI / 2;
+            halo.position.y = 3.2;
+            g.add(halo);
+
+            const glow = new THREE.PointLight(0x7dd3fc, 2.8, 26);
+            glow.position.set(0, 4.0, 0);
+            g.add(glow);
+        }
         return g;
     }
 
@@ -1247,7 +1277,7 @@ export class FirstPersonCave {
         const floorY = this._floorHeightFn(0, 0);
 
         if (type === 'pit_fall') {
-            const hunter = this._createMiniHunter();
+            const hunter = this._createMiniHunter(true);
             hunter.position.set(14, floorY + 2.5, 0);
             this.eventGroup.add(hunter);
             // 4x slower dramatic spiral into the bottomless abyss
@@ -1591,7 +1621,8 @@ export class FirstPersonCave {
         }
 
         // Flicker chamber torchlight & individual wall torch flames + volumetric light cones
-        this.torchLight.intensity = 2.15 + Math.sin(time * 9.5) * 0.22 + Math.cos(time * 17.0) * 0.12;
+        const baseTorch = window.innerWidth <= 860 ? 2.85 : 2.15;
+        this.torchLight.intensity = baseTorch + Math.sin(time * 9.5) * 0.22 + Math.cos(time * 17.0) * 0.12;
         for (let i = 0; i < this._torchFlames.length; i++) {
             const fl = this._torchFlames[i];
             const s = 0.92 + Math.sin(time * 13.0 + i * 2.1) * 0.14;

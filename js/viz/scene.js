@@ -541,11 +541,12 @@ export class WumpusViz {
             this.worldGroup.visible = false;
             if (this.snowParticles) this.snowParticles.visible = false;
             if (this.controls) this.controls.enabled = false;
-            // Dim global lights for moody torchlit cavern & tighten near plane so bow never clips
-            if (this.ambientLight) this.ambientLight.intensity = 0.16;
-            if (this.dirLight1) this.dirLight1.intensity = 0.08;
-            if (this.dirLight2) this.dirLight2.intensity = 0.04;
-            if (this.camLight) this.camLight.intensity = 0.12;
+            // Dim global lights for moody torchlit cavern (slightly brighter on mobile screens)
+            const isMobile = window.innerWidth <= 860;
+            if (this.ambientLight) this.ambientLight.intensity = isMobile ? 0.36 : 0.16;
+            if (this.dirLight1) this.dirLight1.intensity = isMobile ? 0.18 : 0.08;
+            if (this.dirLight2) this.dirLight2.intensity = isMobile ? 0.1 : 0.04;
+            if (this.camLight) this.camLight.intensity = isMobile ? 0.28 : 0.12;
             this.scene.background = new THREE.Color(0x050608);
             this.camera.near = 0.25;
             this.camera.updateProjectionMatrix();
