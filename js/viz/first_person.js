@@ -1143,13 +1143,13 @@ export class FirstPersonCave {
         // Rebuild per-room randomized & map-shaped chamber shell (passing tunnel angles so torches don't collide)
         this._rebuildChamberShell(previewRoomId, mapName, options.map(o => o.angle));
 
-        // If the player (or arrow preview in Shoot mode) is in a Pit room, transform the room floor into a gaping abyss!
-        if (status.pits && status.pits.includes(previewRoomId)) {
+        // Only reveal obstacles (Pits, Wumpus, Bats) in Cheat Mode, Replay, or after Game Over/Death
+        const showEntities = this.difficulty === 'tutorial' || status.status !== 'PLAYING';
+
+        if (showEntities && status.pits && status.pits.includes(previewRoomId)) {
             this._addRoomPitAbyss();
         }
 
-        // In Cheat Mode (or Game Over) while aiming an arrow into a room, show any Wumpus or Bats inside THAT room!
-        const showEntities = this.difficulty === 'tutorial' || status.status !== 'PLAYING';
         if (isShootMode && showEntities && this._shootPath.length > 0) {
             const centerFloorY = this._floorHeightFn(0, 0);
             if (previewRoomId === status.wumpus) {
