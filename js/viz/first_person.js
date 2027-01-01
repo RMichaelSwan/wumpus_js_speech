@@ -959,13 +959,21 @@ export class FirstPersonCave {
         const deltaYaw = this._normalizeAngle(tunnelAngle - this.currentYaw);
         this.targetYaw = this.currentYaw + deltaYaw;
 
+        // If the destination tunnel isn't already in front of us, rotate to face it FIRST before walking!
+        const absDelta = Math.abs(deltaYaw);
+        const turnDuration = absDelta > 0.18
+            ? Math.round(Math.min(750, 220 + (absDelta / Math.PI) * 530))
+            : 0;
+        const walkDuration = 520;
+
         this._walkAnim = {
             startYaw: this.currentYaw,
             endYaw: this.targetYaw,
             tunnelAngle,
             tunnelSlope,
             startTime: performance.now(),
-            duration: 500,
+            turnDuration,
+            walkDuration,
             onComplete
         };
     }
@@ -981,9 +989,18 @@ export class FirstPersonCave {
         const deltaYaw = this._normalizeAngle(tunnelAngle - this.currentYaw);
         this.targetYaw = this.currentYaw + deltaYaw;
 
+        const absDelta = Math.abs(deltaYaw);
+        const turnDuration = absDelta > 0.18
+            ? Math.round(Math.min(680, 200 + (absDelta / Math.PI) * 480))
+            : 0;
+        const flightDuration = 420;
+
         this._arrowFlightAnim = {
+            startYaw: this.currentYaw,
+            endYaw: this.targetYaw,
             startTime: performance.now(),
-            duration: 400,
+            turnDuration,
+            flightDuration,
             onComplete
         };
     }
@@ -1479,31 +1496,54 @@ export class FirstPersonCave {
 
         if (this._walkAnim) {
             const anim = this._walkAnim;
-            const rawT = Math.min(1, (performance.now() - anim.startTime) / anim.duration);
-            const easeT = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
-            this.currentYaw = anim.startYaw + (anim.endYaw - anim.startYaw) * Math.min(1, easeT * 1.6);
-            walkOffset = easeT * (this._chamberR - 5);
-            walkBob = Math.abs(Math.sin(rawT * Math.PI * 3.5)) * 1.05;
-            walkSlope = anim.tunnelSlope;
+            const elapsed = performance.now() - anim.startTime;
+            if (anim.turnDuration > 0 && elapsed < anim.turnDuration) {
+                // Phase 1: Rotate smoothly to face the tunnel before stepping forward
+                const turnT = Math.min(1, elapsed / anim.turnDuration);
+                const easeTurn = turnT < 0.5 ? 2 * turnT * turnT : 1 - Math.pow(-2 * turnT + 2, 2) / 2;
+                this.currentYaw = anim.startYaw + (anim.endYaw - anim.startYaw) * easeTurn;
+                walkOffset = 0;
+                walkBob = 0;
+                walkSlope = 0;
+            } else {
+                // Phase 2: Facing the tunnel — walk straight down it!
+                this.currentYaw = anim.endYaw;
+                const walkElapsed = elapsed - anim.turnDuration;
+                const rawT = Math.min(1, walkElapsed / anim.walkDuration);
+                const easeT = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+                walkOffset = easeT * (this._chamberR - 5);
+                walkBob = Math.abs(Math.sin(rawT * Math.PI * 3.5)) * 1.05;
+                walkSlope = anim.tunnelSlope;
 
-            if (rawT >= 1) {
-                const cb = anim.onComplete;
-                this._walkAnim = null;
-                if (cb) cb();
-                return;
+                if (rawT >= 1) {
+                    const cb = anim.onComplete;
+                    this._walkAnim = null;
+                    if (cb) cb();
+                    return;
+                }
             }
         } else if (this._arrowFlightAnim) {
             const anim = this._arrowFlightAnim;
-            const rawT = Math.min(1, (performance.now() - anim.startTime) / anim.duration);
-            const diff = this.targetYaw - this.currentYaw;
-            this.currentYaw += diff * 0.25;
-            arrowLaunchOffset = rawT * 40;
+            const elapsed = performance.now() - anim.startTime;
+            if (anim.turnDuration > 0 && elapsed < anim.turnDuration) {
+                // Phase 1: Rotate to face the target tunnel before launching the arrow
+                const turnT = Math.min(1, elapsed / anim.turnDuration);
+                const easeTurn = turnT < 0.5 ? 2 * turnT * turnT : 1 - Math.pow(-2 * turnT + 2, 2) / 2;
+                this.currentYaw = anim.startYaw + (anim.endYaw - anim.startYaw) * easeTurn;
+                arrowLaunchOffset = 0;
+            } else {
+                // Phase 2: Launch arrow down the tunnel
+                this.currentYaw = anim.endYaw;
+                const flightElapsed = elapsed - anim.turnDuration;
+                const rawT = Math.min(1, flightElapsed / anim.flightDuration);
+                arrowLaunchOffset = rawT * 40;
 
-            if (rawT >= 1) {
-                const cb = anim.onComplete;
-                this._arrowFlightAnim = null;
-                if (cb) cb();
-                return;
+                if (rawT >= 1) {
+                    const cb = anim.onComplete;
+                    this._arrowFlightAnim = null;
+                    if (cb) cb();
+                    return;
+                }
             }
         } else {
             const diff = this.targetYaw - this.currentYaw;

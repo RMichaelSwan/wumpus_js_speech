@@ -295,8 +295,8 @@ class App {
                 this.terminal.print(`🔁 Shoot → [${entry.target.join(', ')}]`, 'user-command');
                 this.executeShoot(entry.target, { fromReplay: true });
             }
-            // Give First-Person animations (tunnel walk, bat snatch, pit fall, fireworks) more time to finish
-            const stepDelayMs = this.viz.isFirstPerson ? 2300 : 1150;
+            // Give First-Person animations (turn-to-tunnel, tunnel walk, bat snatch, pit fall, fireworks) time to finish
+            const stepDelayMs = this.viz.isFirstPerson ? 2650 : 1150;
             this._replayTimer = setTimeout(stepNext, stepDelayMs);
         };
 
