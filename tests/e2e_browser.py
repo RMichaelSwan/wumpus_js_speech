@@ -110,11 +110,15 @@ def main():
             app.handleNodeSelected(20);
             document.getElementById('btn-fire-arrow').click();
             const wonStatus = app.game.status;
-            app.startNewGame();
+            app.startNewGame(1);
             const postTutDiff = app.viz.difficulty.getMode();
-            return { blockedWrong, wonStatus, postTutDiff };
+            const hasRulesAtStart = !!document.querySelector('#terminal-log .help-line');
+            app.handleNodeSelected(14);
+            const hasRulesAfterFirstMove = !!document.querySelector('#terminal-log .help-line');
+            return { blockedWrong, wonStatus, postTutDiff, hasRulesAtStart, hasRulesAfterFirstMove };
         """)
         assert tut["blockedWrong"] is False and tut["wonStatus"] == "WON" and tut["postTutDiff"] == "normal", f"Tutorial failed: {tut}"
+        assert tut["hasRulesAtStart"] is True and tut["hasRulesAfterFirstMove"] is False, f"Intro rules lifecycle failed: {tut}"
 
         # 3. Orbital Hardest 3-option non-adjacent shoot guesses + Flatland 2D top-down theme switch
         hard_orb = js("""

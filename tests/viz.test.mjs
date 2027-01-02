@@ -34,12 +34,39 @@ test('CaveGraph builds all 4 maps and applies all 9 themes, with outward Mobius 
                 assert.ok(dot >= 0.45, `Mobius node has inward normal: dot=${dot}`);
             }
         }
-        if (mapName === 'waterslide') {
-            assert.equal(graph.tunnelMap.get('19-20').children.length, 2, 'Waterslide 19-20 should be lifted 2-segment tunnel');
-            assert.equal(graph.tunnelMap.get('16-20').children.length, 2);
-        }
-        if (mapName === 'risk') {
-            assert.equal(graph.tunnelMap.get('17-19').children.length, 2, 'Risk 17-19 should be lifted 2-segment tunnel');
+        if (mapName === 'waterslide' || mapName === 'risk') {
+            const twoSegKeys = graph.tunnelMeshes.filter(t => t.children.length === 2).map(t => t.userData.key).sort();
+            if (mapName === 'waterslide') {
+                assert.deepEqual(twoSegKeys, ['16-20', '18-19', '19-20', '2-17'], 'Only body-piercing Waterslide chords should be 2-segment');
+            } else {
+                assert.deepEqual(twoSegKeys, ['17-19'], 'Only 17-19 on Risk pierces the hull; all other 29 edges must stay single-segment flush');
+            }
+
+            // Geometrically verify ZERO tunnel segments pierce bodyMesh!
+            graph.bodyMesh.material.side = THREE.DoubleSide;
+            graph.bodyMesh.updateMatrixWorld(true);
+            for (const t of graph.tunnelMeshes) {
+                t.updateMatrixWorld(true);
+                const p1 = graph.nodeMeshes.get(t.userData.u).position;
+                const p2 = graph.nodeMeshes.get(t.userData.v).position;
+                const pairs = [];
+                if (t.children.length === 2) {
+                    const elbow = new THREE.Vector3();
+                    t.children[1].getWorldPosition(elbow);
+                    pairs.push([p1, elbow], [elbow, p2]);
+                } else {
+                    pairs.push([p1, p2]);
+                }
+                for (const [a, b] of pairs) {
+                    const d = b.clone().sub(a);
+                    const ray = new THREE.Raycaster(a, d.clone().normalize(), 3.5, d.length() - 3.5);
+                    assert.equal(
+                        ray.intersectObject(graph.bodyMesh, false).length,
+                        0,
+                        `${mapName}: tunnel ${t.userData.key} pierces 3D bodyMesh!`
+                    );
+                }
+            }
         }
     }
 });

@@ -52,22 +52,22 @@ export const THEMES = {
         bodyVisible: true,
         bodyType: 'standard',
         bodyProps: {
-            color: 0x1f1412,
-            emissive: 0x2c0700,
-            roughness: 0.78,
-            metalness: 0.22,
+            color: 0x4b433f,
+            emissive: 0x381600,
+            roughness: 0.76,
+            metalness: 0.18,
             flatShading: true,
             transparent: false,
             opacity: 1.0
         },
-        nodeColor: 0xc23414,
-        tunnelColor: 0xff5a1f,
-        tunnelEmissive: 0x7c1d00,
+        nodeColor: 0xe85d04,
+        tunnelColor: 0xff7b00,
+        tunnelEmissive: 0x8a2800,
         activeTunnelColor: 0xffe066,
         activeTunnelEmissive: 0x993d00,
-        background: 0x170604,
-        ambientLight: 0xffb38a,
-        ambientIntensity: 0.85
+        background: 0x170804,
+        ambientLight: 0xffcfa8,
+        ambientIntensity: 0.9
     },
     obsidian: {
         id: 'obsidian',
@@ -495,6 +495,14 @@ export class CaveGraph {
         }
 
         // 2. Create Tunnels (Edges) — distinguishes 2-way roads vs 1-way slides/windows
+        // Ensure bodyMesh world matrix & double-sided raycast state are ready for exact body-intersection tests
+        let prevBodySide = null;
+        if (this.bodyMesh && this.bodyMesh.material) {
+            prevBodySide = this.bodyMesh.material.side;
+            this.bodyMesh.material.side = THREE.DoubleSide;
+            this.bodyMesh.updateMatrixWorld(true);
+        }
+
         const drawnEdges = new Set();
         for (const [idStr, room] of Object.entries(rooms)) {
             const u = Number(idStr);
@@ -514,6 +522,10 @@ export class CaveGraph {
                     this.tunnelMap.set(edgeKey, tunnel);
                 }
             }
+        }
+
+        if (this.bodyMesh && this.bodyMesh.material && prevBodySide !== null) {
+            this.bodyMesh.material.side = prevBodySide;
         }
     }
 
@@ -601,42 +613,39 @@ export class CaveGraph {
             return seg1;
         };
 
-        // Waterslide: lift any chord that cuts through the pentagonal torus body (including 16-20, 18-19, 19-20)
-        if (this.mapData.name === 'waterslide') {
-            const key = u < v ? `${u}-${v}` : `${v}-${u}`;
-            const midAngle = Math.atan2(mid.z, mid.x);
-            if (key === '16-20' || key === '18-19') {
-                const outerRimR = 165;
+        // Exact segment-vs-body intersection test: ONLY lift edges that actually pierce the 3D body mesh,
+        // keeping every non-intersecting edge as a single flush tube with zero floating gap!
+        const segmentPiercesBody = (a, b) => {
+            if (!this.bodyMesh) return false;
+            const segVec = b.clone().sub(a);
+            const segLen = segVec.length();
+            if (segLen <= 8) return false;
+            const ray = new THREE.Raycaster(a, segVec.normalize(), 3.5, segLen - 3.5);
+            return ray.intersectObject(this.bodyMesh, false).length > 0;
+        };
+
+        if ((this.mapData.name === 'waterslide' || this.mapData.name === 'risk') && segmentPiercesBody(p1, p2)) {
+            if (this.mapData.name === 'waterslide') {
+                const key = u < v ? `${u}-${v}` : `${v}-${u}`;
+                const midAngle = Math.atan2(mid.z, mid.x);
+                // Route intersecting outer chords snugly along the polygonal torus outer ridge (R+r = 159)
+                // - '19-20' & '2-17' meet at a 7-gon vertex apex (~162)
+                // - '16-20' & '18-19' cross the flat facet midpoint between two 7-gon vertices (159*cos(PI/7) ≈ 143.2 -> 149)
+                const rimR = (key === '16-20' || key === '18-19') ? 149.5 : 162.5;
                 return buildTwoSegTunnel(new THREE.Vector3(
-                    Math.cos(midAngle) * outerRimR,
+                    Math.cos(midAngle) * rimR,
                     0,
-                    Math.sin(midAngle) * outerRimR
+                    Math.sin(midAngle) * rimR
                 ));
             }
-            // Check if midpoint dips inside the torus tube (major R=122, minor r=37)
-            const spinePt = new THREE.Vector3(Math.cos(midAngle) * 122, 0, Math.sin(midAngle) * 122);
-            const fromSpine = mid.clone().sub(spinePt);
-            if (fromSpine.length() < 39.5) {
-                const pushDir = fromSpine.lengthSq() > 1e-4
-                    ? fromSpine.normalize()
-                    : new THREE.Vector3(Math.cos(midAngle), 0.35, Math.sin(midAngle)).normalize();
-                const elbow = spinePt.clone().addScaledVector(pushDir, 44.5);
-                return buildTwoSegTunnel(elbow);
-            }
-        }
 
-        // Risk: lift any chord that passes inside the convex hull (e.g. 17-19, 18-20) cleanly outside the surface
-        if (this.mapData.name === 'risk' && this.bodyMesh) {
-            const midLen = mid.length();
-            const avgLen = (p1.length() + p2.length()) * 0.5;
-            if (midLen < avgLen * 0.96 && midLen > 1e-3) {
-                const ray = new THREE.Raycaster(new THREE.Vector3(0, 0, 0), mid.clone().normalize());
-                const hits = ray.intersectObject(this.bodyMesh, false);
-                const hullDist = hits.length > 0 ? hits[0].distance : avgLen;
-                if (midLen < hullDist + 2) {
-                    const elbow = mid.clone().normalize().multiplyScalar(Math.max(hullDist, avgLen * 0.98) + 9);
-                    return buildTwoSegTunnel(elbow);
-                }
+            if (this.mapData.name === 'risk') {
+                // Cast inward from outside along midDir to find the exact hull ridge depth and hug it snugly (+3.8)
+                const midDir = mid.clone().normalize();
+                const inRay = new THREE.Raycaster(midDir.clone().multiplyScalar(400), midDir.clone().negate());
+                const inHits = inRay.intersectObject(this.bodyMesh, false);
+                const hullDist = inHits.length > 0 ? (400 - inHits[0].distance) : mid.length();
+                return buildTwoSegTunnel(midDir.multiplyScalar(hullDist + 6.5));
             }
         }
 

@@ -311,8 +311,17 @@ class App {
     _startInitialGame() {
         this.terminal.clear();
         this.terminal.printHelp();
-        this.terminal.print('----------------------------------------------------');
+        this.terminal.print('----------------------------------------------------', 'intro-divider');
+        this._introHelpVisible = true;
         this.syncState();
+    }
+
+    _dismissIntroHelpIfNeeded() {
+        if (!this._introHelpVisible) return;
+        this._introHelpVisible = false;
+        if (this.terminal && this.terminal.container) {
+            this.terminal.container.querySelectorAll('.help-line, .intro-divider').forEach(el => el.remove());
+        }
     }
 
     startNewGame(seed = undefined) {
@@ -339,6 +348,9 @@ class App {
         this.context.waitingFor = 'action';
 
         this.terminal.clear();
+        this.terminal.printHelp();
+        this.terminal.print('----------------------------------------------------', 'intro-divider');
+        this._introHelpVisible = true;
         this.terminal.print(`Starting a new game on <b>${MAP_DATA[this.currentMapName].title}</b> (Seed: ${this.game.seed})...`);
         this.syncState();
         this._playSenseEffects(this.game.getStatus(), 300);
@@ -763,6 +775,9 @@ class App {
             return;
         }
 
+        if (!options.fromReplay) {
+            this._dismissIntroHelpIfNeeded();
+        }
         this._clearPendingAudio();
 
         // Play footsteps immediately as player begins moving
@@ -876,6 +891,9 @@ class App {
             return;
         }
 
+        if (!options.fromReplay) {
+            this._dismissIntroHelpIfNeeded();
+        }
         this._clearPendingAudio();
 
         // Print shoot path cleanly before outcome text (with red-highlighted deflected rooms in Replay / Cheat Mode / Game Over)

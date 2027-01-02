@@ -685,8 +685,8 @@ export class FlatlandView {
                 new THREE.Vector3(pB.x, pB.y, 0)
             );
         } else {
-            // Check if straight chord passes near another room; also add organic hand-drawn trail bend
-            let bowOffset = ((u * 7 + v * 13) % 2 === 0 ? 1 : -1) * Math.min(10, len * 0.06);
+            // Straight by default; only bow around a third room node if the path would cross directly over it
+            let bowOffset = 0;
             for (const [wId, pW] of posById.entries()) {
                 if (wId === u || wId === v) continue;
                 const rel = pW.clone().sub(pA);
@@ -694,7 +694,7 @@ export class FlatlandView {
                 if (proj > 12 && proj < len - 12) {
                     const signedPerp = rel.dot(perp);
                     if (Math.abs(signedPerp) < 19) {
-                        bowOffset = signedPerp >= 0 ? -36 : 36;
+                        bowOffset = signedPerp >= 0 ? -34 : 34;
                         break;
                     }
                 }
@@ -707,8 +707,8 @@ export class FlatlandView {
             );
         }
 
-        // Build slightly wobbly hand-drawn footpath ribbon (supports progressive drawRange reveal!)
-        const segs = 24;
+        // Build clean hand-inked parchment trail ribbon (very subtle pen tremor, no highway center dashes!)
+        const segs = 22;
         const makeWobblyRibbon = (halfWidth, zOffset, mat) => {
             const positions = [];
             const indices = [];
@@ -717,10 +717,9 @@ export class FlatlandView {
                 const pt = curve.getPoint(t);
                 const tan = curve.getTangent(t).normalize();
                 const nrm = new THREE.Vector3(-tan.y, tan.x, 0);
-                // Hand-inked organic edge wobble (zero at endpoints so it meets room tiles cleanly)
                 const env = Math.sin(t * Math.PI);
-                const wobble = Math.sin(t * 19 + u * 3 + v) * 1.15 * env;
-                const widthJitter = 1.0 + Math.cos(t * 13 + u) * 0.12 * env;
+                const wobble = Math.sin(t * 11 + u * 3 + v) * 0.24 * env;
+                const widthJitter = 1.0 + Math.cos(t * 9 + u) * 0.04 * env;
                 const center = pt.clone().addScaledVector(nrm, wobble);
                 const left = center.clone().addScaledVector(nrm, halfWidth * widthJitter);
                 const right = center.clone().addScaledVector(nrm, -halfWidth * widthJitter);
@@ -743,34 +742,15 @@ export class FlatlandView {
             side: THREE.DoubleSide
         });
         const mat = new THREE.MeshBasicMaterial({
-            color: 0x9c825b,
+            color: 0xb0966e,
             transparent: true,
             opacity: 0.9,
             side: THREE.DoubleSide
         });
 
-        const outlineMesh = makeWobblyRibbon(3.9, -0.4, outlineMat);
-        const roadMesh = makeWobblyRibbon(2.3, -0.2, mat);
+        const outlineMesh = makeWobblyRibbon(3.6, -0.4, outlineMat);
+        const roadMesh = makeWobblyRibbon(2.2, -0.2, mat);
         group.add(outlineMesh, roadMesh);
-
-        // Hand-inked center trail dashes (gives footpaths & Risk sea-lanes a hand-drawn map feel!)
-        const dashGroup = new THREE.Group();
-        const dashMat = new THREE.MeshBasicMaterial({
-            color: 0x4a3520,
-            transparent: true,
-            opacity: 0.45,
-            side: THREE.DoubleSide
-        });
-        for (let i = 2; i <= segs - 2; i += 2) {
-            const t = i / segs;
-            const pt = curve.getPoint(t);
-            const tan = curve.getTangent(t).normalize();
-            const dash = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.85), dashMat);
-            dash.position.set(pt.x, pt.y, -0.1);
-            dash.rotation.z = Math.atan2(tan.y, tan.x);
-            dashGroup.add(dash);
-        }
-        group.add(dashGroup);
 
         let arrowGroup = null;
         if (oneWay) {
@@ -802,7 +782,6 @@ export class FlatlandView {
             group,
             outlineMesh,
             roadMesh,
-            dashMat,
             totalIndices: segs * 6,
             mat,
             outlineMat,
